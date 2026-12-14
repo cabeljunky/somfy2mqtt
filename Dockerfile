@@ -1,39 +1,34 @@
-# The first lines of your Dockerfile should always be:
-FROM python:3-slim-bullseye AS builder
-
-ENV version 79
-
-RUN apt-get update && \ 
-    apt-get install --no-install-recommends -y wget unzip && \
-    apt-get install --no-install-recommends -y build-essential && \ 
-    wget https://github.com/joan2937/pigpio/archive/refs/tags/v${version}.zip -O pigipo.zip && \
-    unzip pigipo.zip && \
-    cd pigpio-${version} && \
-    make && \
-    make install
-
-FROM python:3-slim-bullseye
-RUN mkdir -p /opt/somfy/log  && \
-    mkdir -p /opt/somfy/config && \
-    apt-get update && \ 
-    apt-get install --no-install-recommends -y python3-pigpio pigpio-tools python3-paho-mqtt python3-requests python3-ephem python3-flask python3-iniparse && \
-    apt-get clean
+FROM python:3-slim-bookworm
 
 WORKDIR /opt/somfy
-VOLUME /opt/somfy/config /opt/somfy/log
-EXPOSE 80 
-EXPOSE 443
+
+COPY requirements.txt ./
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        git \
+        procps \
+    && git clone --depth 1 https://github.com/joan2937/pigpio.git /tmp/pigpio \
+    && make -C /tmp/pigpio \
+    && make -C /tmp/pigpio install \
+    && git clone --depth 1 https://github.com/joan2937/lg.git /tmp/lg \
+    && make -C /tmp/lg \
+    && make -C /tmp/lg install \
+    && python -m pip install --no-cache-dir /tmp/lg/PY_LGPIO \
+    && python -m pip install --no-cache-dir -r requirements.txt \
+    && ldconfig \
+    && rm -rf /tmp/pigpio /tmp/lg \
+    && apt-get purge -y --auto-remove build-essential git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/somfy/log /opt/somfy/config
 
 COPY ./*.py /opt/somfy/
 COPY ./html /opt/somfy/html/
 COPY ./defaultConfig.conf /opt/somfy/config/operateShutters.conf
-COPY --from=builder /usr/local/bin/pigpiod /usr/local/bin/pig2vcd /usr/local/bin/pigpiod /usr/local/bin/pigs /bin/
-COPY --from=builder /usr/local/lib/libpigpio.so* /usr/local/lib/libpigpio_if.so* /usr/local/lib/libpigpio_if2.so* /lib/
+COPY entrypoint.sh /opt/somfy/
 
-RUN cd /opt/somfy && \
-    python -m pip install --upgrade pip && \
-    pip install ephem pigpio requests configparser Flask paho-mqtt
+VOLUME ["/opt/somfy/config", "/opt/somfy/log"]
+EXPOSE 80 443
 
-COPY entrypoint.sh /opt/somfy
-
-ENTRYPOINT [ "sh", "entrypoint.sh" ]
+ENTRYPOINT ["sh", "/opt/somfy/entrypoint.sh"]

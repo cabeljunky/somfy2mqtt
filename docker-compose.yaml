@@ -1,5 +1,3 @@
-version: '3.7'
-
 services:
   somfy2mqtt:
     build:
@@ -12,17 +10,10 @@ services:
     privileged: true
     environment:
       - TZ=Europe/Amsterdam
-      - PIGPIO_ADDR=
-      - PIGPIO_PORT=8888
-      - PIGPIOD_ARGS=-e -m -a
+      - PIGPIO_ADDR=${PIGPIO_ADDR:-localhost}
+      - PIGPIO_PORT=${PIGPIO_PORT:-8888}
     networks:
       - somfy
-    cap_add:
-      - SYS_RAWIO
-    devices:
-      - /dev/mem
-      - /dev/vcio
-      - /dev/gpiomem
     volumes:
       - /sys:/sys
       - /srv/docker/data/somfy2mqtt/log:/opt/somfy/log
@@ -32,7 +23,4 @@ services:
      - 8443:443
 networks:
   somfy:
-    driver: overlay
-    ipam:
-      config:
-        - subnet: 172.31.7.0/24
+    driver: bridge

@@ -1,14 +1,7 @@
 #!/bin/sh
 
-set -e
+set -eu
 
-: "${PIGPIOD_ARGS:-}"
-: "${PIGPIO_HOST:-}"
-: "${PIGPIO_PORT:-}"
-: "${CONFIG:="/opt/somfy/config/operateShutters.conf"}"
+CONFIG="${CONFIG:-/opt/somfy/config/operateShutters.conf}"
 
-#while true; do
-#  sleep 100
-#done
-
-/usr/bin/python3 /opt/somfy/operateShutters.py -auto -mqtt -config ${CONFIG}
+exec python /opt/somfy/operateShutters.py -c "$CONFIG" -a -m

@@ -1,0 +1,11 @@
+﻿/.venv
+/__pycache__
+__pycache__/
+.vscode
+
+# User config (contains GPS coordinates, shutter names, MQTT credentials)
+operateShutters.conf
+
+# Log files (contain personal data and occupancy patterns)
+*.log
+*.log.*
