@@ -599,62 +599,61 @@ class operateShutters(MyLog):
            self.LogError("lgpio: no usable gpiochip found")
            return False
 
-       # pigpio path for Pi 1/2/3/4
-       # Deliberately not passing -m (disable alerts): -m silently prevents
-       # pi.callback() from ever delivering edge notifications, which the
-       # receiver (Receiver, when config.RXGPIO is set) needs.
-       # No sudo: __init__ already refused to run unless os.geteuid() == 0,
-       # so this process is already root in every deployment (standalone,
-       # systemd, or a container) — sudo here would just add a dependency
-       # this code doesn't need.
+       # pigpio path for Pi 1/2/3/4. Use direct process and socket APIs so
+       # startup also works in the shell-free DHI runtime image.
+       import subprocess
+
        remote_pigpio = uses_remote_pigpio()
        if remote_pigpio:
            host, port = pigpio_target()
            self.LogInfo("Using remote pigpio daemon at {}:{}".format(host, port or 8888))
-           status = 0
-           process = "remote daemon"
-       elif sys.version_info[0] < 3:
-           import commands
-           status, process = commands.getstatusoutput('pidof pigpiod')
-           if status:  #  it wasn't running, so start it
-               self.LogInfo ("pigpiod was not running")
-               commands.getstatusoutput('pigpiod -l')  # try to  start it
-               time.sleep(0.5)
-               # check it again
-               status, process = commands.getstatusoutput('pidof pigpiod')
-       else:
-           import subprocess
-           status, process = subprocess.getstatusoutput('pidof pigpiod')
-           if status:  #  it wasn't running, so start it
-               self.LogInfo ("pigpiod was not running")
-               subprocess.getstatusoutput('pigpiod -l')  # try to  start it
-               time.sleep(0.5)
-               # check it again
-               status, process = subprocess.getstatusoutput('pidof pigpiod')
 
-       if not status:  # if it was started successfully (or was already running)...
-           pigpiod_process = process
-           self.LogInfo ("pigpiod is running, process ID is {} ".format(pigpiod_process))
-           self.LogConsole("pigpiod is running, process ID is {} ".format(pigpiod_process))
-
+       def is_connected():
+           pi = connect_pigpio(pigpio)
            try:
-               pi = connect_pigpio(pigpio)
-               if not pi.connected:
-                   self.LogError("pigpio connection could not be established. Check logs to get more details.")
-                   self.LogConsole("pigpio connection could not be established.")
-                   return False
-               else:
-                   self.LogInfo("pigpio's pi instantiated.")
-                   self.LogConsole("pigpio's pi instantiated.")
-           except Exception as e:
-               start_pigpiod_exception = str(e)
-               self.LogError("problem instantiating pi: {}".format(start_pigpiod_exception))
-               self.LogConsole("problem instantiating pi: {}".format(start_pigpiod_exception))
-       else:
-           self.LogError("start pigpiod was unsuccessful.")
-           self.LogConsole("start pigpiod was unsuccessful (pidof pigpiod status={}).".format(status))
+               return pi.connected
+           finally:
+               pi.stop()
+
+       try:
+           if is_connected():
+               self.LogInfo("pigpio daemon is available.")
+               self.LogConsole("pigpio daemon is available.")
+               return True
+
+           if remote_pigpio:
+               self.LogError("Could not connect to the configured remote pigpio daemon.")
+               self.LogConsole("Could not connect to the configured remote pigpio daemon.")
+               return False
+
+           self.LogInfo("Starting local pigpiod.")
+           process = subprocess.run(
+               ["pigpiod", "-l"],
+               stdout=subprocess.PIPE,
+               stderr=subprocess.STDOUT,
+               universal_newlines=True,
+               check=False,
+           )
+           if process.returncode:
+               detail = process.stdout.strip() or str(process.returncode)
+               self.LogError("Unable to start pigpiod: {}".format(detail))
+               self.LogConsole("Unable to start pigpiod: {}".format(detail))
+               return False
+
+           for _ in range(10):
+               time.sleep(0.1)
+               if is_connected():
+                   self.LogInfo("pigpiod started successfully.")
+                   self.LogConsole("pigpiod started successfully.")
+                   return True
+
+           self.LogError("pigpiod started but the pigpio connection could not be established.")
+           self.LogConsole("pigpiod started but the pigpio connection could not be established.")
            return False
-       return True
+       except (OSError, ValueError) as e:
+           self.LogError("Could not connect to pigpio: {}".format(e))
+           self.LogConsole("Could not connect to pigpio: {}".format(e))
+           return False
 
     #--------------------- operateShutters::ProcessCommand -----------------------------------------------
     def ProcessCommand(self, args):

@@ -247,12 +247,29 @@ You should see the help text explaining the [Command Line Interface](documentati
 
 ### Running in Docker
 
+The multi-stage image uses the DHI Python development image to build GPIO
+libraries and dependencies, then copies only the runtime into the minimal,
+shell-free DHI Python image. Authenticate once before building:
+
+```sh
+docker login dhi.io
+```
+
 The Compose setup grants the container access to the Raspberry Pi GPIO devices.
 On Pi 1–4, Pi-Somfy starts `pigpiod` inside the container; Pi 5 uses `lgpio`
 instead because pigpio does not support its RP1 GPIO controller:
 
 ```sh
 docker compose up -d --build
+```
+
+The final image's structure can be checked after building with
+[container-structure-test](https://github.com/GoogleContainerTools/container-structure-test):
+
+```sh
+container-structure-test test \
+  --image somfy2mqtt:latest \
+  --config container-structure-test.yaml
 ```
 
 By default, the container connects to its own local daemon (`PIGPIO_ADDR=localhost`,
@@ -263,6 +280,15 @@ doesn't start a second daemon. The daemon must allow connections from the
 container; pigpio's TCP protocol has no authentication, so keep it on a trusted
 network and do not expose it to the Internet. Remote pigpio is for Pi 1–4;
 Pi 5 continues to use local `lgpio`.
+The container runs as root because the current GPIO startup and web ports
+require it.
+
+### Development container
+
+Open the project in VS Code with the Dev Containers extension and select
+**Reopen in Container**. It builds the `build` target from `Containerfile`,
+using the project's Python dependencies and GPIO libraries. Authenticate to
+`dhi.io` with `docker login dhi.io` before creating the container.
 
 ## 4 Usage
 
