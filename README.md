@@ -247,29 +247,29 @@ You should see the help text explaining the [Command Line Interface](documentati
 
 ### Running in Docker
 
-The multi-stage image uses the DHI Python development image to build GPIO
-libraries and dependencies, then copies only the runtime into the minimal,
-shell-free DHI Python image. Authenticate once before building:
+The multi-stage image uses Docker's official arm-compatible Python slim image
+to build GPIO libraries and dependencies. The final runtime is a scratch-based
+distroless image containing only Python, native libraries, certificates, timezone
+data, and the application. It has no shell or package manager.
 
 ```sh
-docker login dhi.io
+docker login docker.io
 ```
 
-By default, the build pulls `python:3.13-debian13-dev` and
-`python:3.13-debian13` from `dhi.io`. To use a mirrored/custom registry, set
-`CONTAINER_REGISTRY` to the registry and repository prefix. Do not include a
-trailing slash:
+By default, the build pulls `python:3.13-slim-bookworm` from Docker Hub. To use
+a mirrored/custom registry, set `CONTAINER_REGISTRY` to the registry and
+repository prefix. Do not include a trailing slash:
 
 ```sh
 docker login artifacts.red-home.nl
-CONTAINER_REGISTRY=artifacts.red-home.nl/dhi-io docker compose up -d --build
+CONTAINER_REGISTRY=artifacts.red-home.nl/docker docker compose up -d --build
 ```
 
 For a direct Docker build:
 
 ```sh
 docker build \
-  --build-arg CONTAINER_REGISTRY=artifacts.red-home.nl/dhi-io \
+  --build-arg CONTAINER_REGISTRY=artifacts.red-home.nl/docker \
   -t somfy2mqtt:latest .
 ```
 
@@ -305,8 +305,9 @@ require it.
 
 Open the project in VS Code with the Dev Containers extension and select
 **Reopen in Container**. It builds the `build` target from `Containerfile`,
-using the project's Python dependencies and GPIO libraries. Authenticate to
-`dhi.io` with `docker login dhi.io` before creating the container.
+using the project's Python dependencies and GPIO libraries. Docker Hub is used
+by default; set `CONTAINER_REGISTRY` before creating the container to use a
+mirror or custom registry.
 
 ## 4 Usage
 

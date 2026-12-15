@@ -4,7 +4,7 @@
     "dockerfile": "../Containerfile",
     "context": "..",
     "args": {
-      "CONTAINER_REGISTRY": "${localEnv:CONTAINER_REGISTRY:dhi.io}"
+      "CONTAINER_REGISTRY": "${localEnv:CONTAINER_REGISTRY:docker.io/library}"
     },
     "target": "build"
   },
