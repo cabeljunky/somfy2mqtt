@@ -3,6 +3,9 @@
   "build": {
     "dockerfile": "../Containerfile",
     "context": "..",
+    "args": {
+      "CONTAINER_REGISTRY": "${localEnv:CONTAINER_REGISTRY:dhi.io}"
+    },
     "target": "build"
   },
   "workspaceFolder": "/workspaces/somfy2mqtt",

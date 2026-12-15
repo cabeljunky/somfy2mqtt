@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Containerfile
+      args:
+        CONTAINER_REGISTRY: ${CONTAINER_REGISTRY:-dhi.io}
     container_name: somfy2mqtt
     image: somfy2mqtt:latest
     restart: always

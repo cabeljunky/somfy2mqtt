@@ -255,6 +255,24 @@ shell-free DHI Python image. Authenticate once before building:
 docker login dhi.io
 ```
 
+By default, the build pulls `python:3.13-debian13-dev` and
+`python:3.13-debian13` from `dhi.io`. To use a mirrored/custom registry, set
+`CONTAINER_REGISTRY` to the registry and repository prefix. Do not include a
+trailing slash:
+
+```sh
+docker login artifacts.red-home.nl
+CONTAINER_REGISTRY=artifacts.red-home.nl/dhi-io docker compose up -d --build
+```
+
+For a direct Docker build:
+
+```sh
+docker build \
+  --build-arg CONTAINER_REGISTRY=artifacts.red-home.nl/dhi-io \
+  -t somfy2mqtt:latest .
+```
+
 The Compose setup grants the container access to the Raspberry Pi GPIO devices.
 On Pi 1–4, Pi-Somfy starts `pigpiod` inside the container; Pi 5 uses `lgpio`
 instead because pigpio does not support its RP1 GPIO controller:

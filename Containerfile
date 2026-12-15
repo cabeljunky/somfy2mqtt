@@ -1,4 +1,6 @@
-FROM dhi.io/python:3.13-debian13-dev AS build
+ARG CONTAINER_REGISTRY=dhi.io
+
+FROM ${CONTAINER_REGISTRY}/python:3.13-debian13-dev AS build
 
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
@@ -26,7 +28,7 @@ RUN git clone --depth 1 https://github.com/joan2937/pigpio.git /tmp/pigpio \
     && ldconfig \
     && rm -rf /tmp/pigpio /tmp/lg
 
-FROM dhi.io/python:3.13-debian13 AS runtime
+FROM ${CONTAINER_REGISTRY}/python:3.13-debian13 AS runtime
 
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
