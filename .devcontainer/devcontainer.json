@@ -1,0 +1,21 @@
+{
+  "name": "Pi-Somfy",
+  "build": {
+    "dockerfile": "../Containerfile",
+    "context": "..",
+    "target": "build"
+  },
+  "workspaceFolder": "/workspaces/somfy2mqtt",
+  "remoteUser": "root",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/venv/bin/python"
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+schemaVersion: "2.0.0"
+
+commandTests:
+  - name: "runtime Python dependencies import"
+    command: "python"
+    args:
+      - "-c"
+      - "import cc1101, ephem, flask, lgpio, pigpio, paho.mqtt.client, requests; print('runtime dependencies available')"
+    expectedOutput:
+      - "^runtime dependencies available$"
+    exitCode: 0
+
+fileExistenceTests:
+  - name: "application module"
+    path: "/opt/somfy/operateShutters.py"
+    shouldExist: true
+  - name: "application entrypoint"
+    path: "/opt/somfy/entrypoint.py"
+    shouldExist: true
+  - name: "Python virtual environment"
+    path: "/opt/venv/bin/python"
+    shouldExist: true
+  - name: "default configuration source"
+    path: "/opt/somfy/defaultConfig.conf"
+    shouldExist: true
+  - name: "pigpio daemon"
+    path: "/usr/local/bin/pigpiod"
+    shouldExist: true
+    isExecutableBy: "owner"
+  - name: "pigpio shared library"
+    path: "/usr/local/lib/libpigpio.so.1"
+    shouldExist: true
+  - name: "lgpio shared library"
+    path: "/usr/local/lib/liblgpio.so.1"
+    shouldExist: true
+  - name: "shell is absent from runtime"
+    path: "/bin/sh"
+    shouldExist: false
+  - name: "package manager is absent from runtime"
+    path: "/usr/bin/apt-get"
+    shouldExist: false
+  - name: "compiler is absent from runtime"
+    path: "/usr/bin/gcc"
+    shouldExist: false
+
+metadataTest:
+  user: "0:0"
+  entrypoint: ["python", "/opt/somfy/entrypoint.py"]
+  exposedPorts: ["80", "443"]
+  volumes: ["/opt/somfy/config", "/opt/somfy/log"]
+  workdir: "/opt/somfy"
