@@ -1,6 +1,6 @@
 [package]
 name = "somfy2mqtt"
-version = "0.1.0"
+version = "0.0.0"
 edition = "2021"
 description = "Operate Somfy RTS shutters from a Raspberry Pi: CLI, web UI, MQTT (Home Assistant discovery) and physical-remote tracking"
 license = "GPL-3.0-only"

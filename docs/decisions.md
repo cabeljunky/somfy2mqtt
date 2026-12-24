@@ -451,5 +451,22 @@ Status: accepted
 - **Result:** the versions of `yyyymm.index` do not count for the next index. Compared as SemVer, an old version such as
   `202612.4` is higher than every new one (major 202612 against 2026): `--latest` of the GitHub release names the newest
   one, but a tool that takes the highest SemVer, such as `helm install` without `--version`, picks the old chart until the
-  old releases are deleted. `Cargo.toml` still has a placeholder: the binaries do not carry the version of the release yet.
+  old releases are deleted. The crate gets the version of the release by ADR-31.
+
+## ADR-31: The crate has the version of its release
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: `Cargo.toml` said `0.1.0`, so the binaries and the image told OpenTelemetry
+  (`service.version`) and Home Assistant (`origin.sw_version`) a version that no release had.
+- **Choice:** in Git the version of the crate is the placeholder `0.0.0`, like the chart (ADR-16). For a merge, the jobs
+  `binaries` and `image-build` run `scripts/cargo-version.sh <version>` before the build: it puts the version of the release
+  (ADR-30), which the job `plan` chose, into `Cargo.toml` and `Cargo.lock`, so `--locked` still holds. The log says the
+  version at the start.
+- **Other options:** commit the version to `Cargo.toml` with every release (a commit by GitHub Actions on the protected
+  `main` after every merge); an environment variable read by `option_env!` (a second version next to that of Cargo);
+  `cargo set-version` of cargo-edit (another tool to pin, for two lines).
+- **Result:** a build of a pull request or by hand says `0.0.0`: it is no release. The binaries of a merge are built before
+  its tag exists, with the version that the tag then gets; the runs of `main` do not overlap (one concurrency group), so two
+  releases cannot be built with one version.
 

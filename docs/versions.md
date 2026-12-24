@@ -29,7 +29,8 @@ GitHub release made by hand gets the tested image of its commit the same way. Wh
 
 The version is `yyyy.m.index`, such as `2026.12.0`: the year, the month (UTC) without a leading zero (`2027.1.0`), and an
 index that starts at 0 in every month (ADR-30). It is a SemVer version, so Cargo, Helm and the container tags take it as it
-is: the chart of a release has the same version. The releases before it are `yyyymm.index`, such as `202612.4`.
+is: the chart of a release has the same version, and so has the crate: `scripts/cargo-version.sh` puts it in `Cargo.toml`
+and `Cargo.lock` before the build of a merge, so the binaries and the image say it (ADR-31). In Git it is `0.0.0`. The releases before it are `yyyymm.index`, such as `202612.4`.
 `scripts/version.sh` prints the next one, from the tags that your clone has.
 
 ### SBOM, provenance and VEX

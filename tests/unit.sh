@@ -319,6 +319,23 @@ equal "the next release is one higher, also after 9, and the old form yyyymm.ind
 equal "the first release of a month has index 0, other tags do not count" 2027.1.0 "$(run -- scripts/version.sh 2027.1)"
 equal "after the release with index 0 comes 1" 2027.2.1 "$(run -- scripts/version.sh 2027.2)"
 rejects "a month that does not exist" "" -- scripts/version.sh 2026.13
+# cargo-version.sh changes the Cargo.toml and Cargo.lock of the copy
+cp Cargo.toml Cargo.lock "$TMP/repo/"
+equal "the crate in Git has the placeholder version 0.0.0, no release" "0.0.0 0.0.0" \
+  "$(sed -n '3s/^version = "\(.*\)"$/\1/p' Cargo.toml) $(grep -A1 -x 'name = "somfy2mqtt"' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"
+run -- scripts/cargo-version.sh 2026.12.3 >/dev/null || fail "cargo-version.sh"
+equal "a release gives the crate its version, in Cargo.toml and Cargo.lock" "2026.12.3 2026.12.3" \
+  "$(sed -n '3s/^version = "\(.*\)"$/\1/p' "$TMP/repo/Cargo.toml") $(grep -A1 -x 'name = "somfy2mqtt"' "$TMP/repo/Cargo.lock" | sed -n 's/^version = "\(.*\)"$/\1/p')"
+equal "only the version of the crate changes, not that of a dependency" "2 2" \
+  "$(diff Cargo.toml "$TMP/repo/Cargo.toml" | grep -c '^[<>]') $(diff Cargo.lock "$TMP/repo/Cargo.lock" | grep -c '^[<>]')"
+rejects "the crate gets no version that is no release version" "is not a release version" -- scripts/cargo-version.sh 202612.3
+# for a merge only, and before the build: binaries, then image-build
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "a merge builds the binaries and the image with the version of its release" "true true" \
+  "$(yq -r '[.jobs.binaries, .jobs["image-build"]] | map(.steps | to_entries
+     | ([.[] | select(.value.run == "scripts/cargo-version.sh \"$VERSION\"" and .value.if == "github.event_name == '\''push'\''")][0].key) as $v
+     | ([.[] | select(.value.name // "" | test("^(Build the binary|One multi-arch build)"))][0].key) as $b
+     | (($v != null) and ($b != null) and ($v < $b))) | join(" ")' .github/workflows/build.yml)"
 rejects "a month with a leading zero, which is no SemVer" "" -- scripts/version.sh 2027.01
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 if [[ $(run -- scripts/version.sh) =~ $semver ]]; then pass

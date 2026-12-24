@@ -78,6 +78,11 @@ jobs:
         run: |
           if [ -z "$USERNAME" ]; then echo "No DHI_USERNAME: the base comes from REGISTRY_DHI_IO"; exit 0; fi
           printf '%s' "$PASSWORD" | docker login dhi.io --username "$USERNAME" --password-stdin
+      - name: The version of the release, for a merge (ADR-31)
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
       - name: Build the binary in the devcontainer
         env:
           TARGET: ${{ matrix.target }}
@@ -147,6 +152,11 @@ jobs:
       - uses: ./.github/actions/tools
         with:
           env-file: ${{ vars.ENV_FILE }}
+      - name: The version of the release, for a merge (ADR-31)
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
       # the build stages run on this runner; nothing runs for the target platforms
       - name: One multi-arch build, with SBOM and provenance, pushed by digest
         id: release

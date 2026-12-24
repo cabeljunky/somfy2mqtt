@@ -245,7 +245,7 @@ every published GitHub release, also one made by hand, gets the one multi-arch c
 that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
 ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25, ADR-30.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25, ADR-30, ADR-31.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9, and the old form yyyymm.index does not count"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
@@ -253,6 +253,12 @@ How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-
 - `tests/unit.sh`: "a month with a leading zero, which is no SemVer"
 - `tests/unit.sh`: "the version of this month is a SemVer version, for Cargo and Helm"
 - `tests/unit.sh`: "a version yyyymm.index, the old form"
+- `tests/unit.sh`: "the crate in Git has the placeholder version 0.0.0, no release"
+- `tests/unit.sh`: "a release gives the crate its version, in Cargo.toml and Cargo.lock"
+- `tests/unit.sh`: "only the version of the crate changes, not that of a dependency"
+- `tests/unit.sh`: "the crate gets no version that is no release version"
+- `tests/unit.sh`: "a merge builds the binaries and the image with the version of its release"
+- `tests/container.sh`: "the log says the version of the binary"
 - `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
 - `tests/unit.sh`: "a release is pushed by its digest only, without a tag"
 - `tests/unit.sh`: "a release gives the digest of the image"

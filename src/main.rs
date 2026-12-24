@@ -596,6 +596,8 @@ fn run() -> Result<ExitCode> {
         console(format!("cannot open log file {}: {e}", log_path.display()));
     }
 
+    info!("somfy2mqtt {} starting", env!("CARGO_PKG_VERSION"));
+
     let Some(_lock) = is_loaded(&config, &config_file)? else {
         warn!("somfy2mqtt is already loaded.");
         console("somfy2mqtt is already loaded.");
