@@ -4,11 +4,13 @@
 | --- | --- | --- |
 | `validate` | every pull request | `task validate`, the unit tests and the Rust tests |
 | `names` | every pull request | the name of the branch and the title: [CONTRIBUTING.md](../CONTRIBUTING.md#names) |
-| `build` | every pull request, and every merge to `main` | the binaries in the devcontainer, each started on a QEMU model of the CPU of its Raspberry Pi 2, 3, 4 or 5, the image for amd64 and arm64 and its test, when the code changes; `checks` waits for all jobs. A merge also makes a release with the Helm chart ([versions.md](versions.md#release)) |
+| `build` | every pull request, and every merge to `main` | the binaries in the devcontainer, each started on a QEMU model of the CPU of its Raspberry Pi 2, 3, 4 or 5, the image for amd64, arm64 and arm/v7 and its test, when the code changes; `checks` waits for all jobs. A merge also makes a release with the Helm chart ([versions.md](versions.md#release)), then calls `publish` |
+| `publish` | a published GitHub release, the release of a merge, or by hand with a version | the images of that release from its tag, tested, then pushed to `IMAGE_REPOSITORY` (ADR-21) |
 | `versions` | every Monday | pull request with new versions |
 
-The binaries are artifacts of the workflow run. The image is published on a merge, after its test, but only when
-`IMAGE_REPOSITORY` is set. Without it, it is only built and tested.
+The binaries are artifacts of the workflow run. The images are published for every GitHub release, after their test, but only
+when `IMAGE_REPOSITORY` is set. Without it, they are only built and tested. When a push fails, run *Actions > publish > Run
+workflow* with the version of the release.
 
 ## Set up once
 
@@ -27,7 +29,8 @@ The binaries are artifacts of the workflow run. The image is published on a merg
    | `VERSIONS_TOKEN` | optional: token for the versions pull request, so that `validate` runs on it |
 
 3. For the `versions` workflow: allow GitHub Actions to create pull requests (*Settings > Actions > General*).
-4. Import the rulesets of `.github/rulesets` (*Settings > Rules > Rulesets > New ruleset > Import a ruleset*), one per file.
+4. Put the rulesets of `.github/rulesets` on GitHub: `task rulesets:apply`, with `gh auth login` as an admin of the repository
+   (ADR-22). Run it again after every change to them.
 
 The arm64 image builds on `ubuntu-24.04-arm` runners: no emulation, so the test starts the real image. In a private repository
 those use your Actions minutes.

@@ -18,7 +18,7 @@ title: "Actions Push Image"
         </tr>
         <tr>
             <th>Description</th>
-            <td>With IMAGE_REPOSITORY: the image of the release.</td>
+            <td>With IMAGE_REPOSITORY: the images of every GitHub release, built from its tag and tested (publish.yml).</td>
         </tr>
         <tr>
             <th>Protocol</th>

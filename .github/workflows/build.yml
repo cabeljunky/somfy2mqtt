@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-# Builds the binaries in the devcontainer and the container image for amd64 and arm64, and tests the image: for a pull request
-# that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub release
-# with the binaries (docs/versions.md). The image is only published from main, and only when IMAGE_REPOSITORY is set (docs/ci.md).
+# Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests the image: for a pull
+# request that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub
+# release with the binaries (docs/versions.md). Then the publish workflow builds the images of that release and publishes them,
+# when IMAGE_REPOSITORY is set (ADR-21, docs/ci.md).
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
 name: build
 
@@ -99,9 +100,6 @@ jobs:
     name: image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,18 +119,6 @@ jobs:
           docker run --privileged --rm "$binfmt" --install arm
       - name: Test it
         run: tests/container.sh
-      - name: Publish it
-        if: github.event_name == 'push'
-        env:
-          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
-          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
-          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh push "$VERSION" "$ARCH"
 
   release:
     if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
@@ -153,18 +139,6 @@ jobs:
         with:
           name: binaries
           path: release
-      - name: The image for both architectures
-        env:
-          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
-          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
-          ENV_FILE: ${{ vars.ENV_FILE }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          if [ -n "$ENV_FILE" ]; then printf '%s\n' "$ENV_FILE" > .env; fi
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
-          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh index "$VERSION"
       - name: The Helm chart, for the image of this release
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
@@ -186,10 +160,23 @@ jobs:
           gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
           --title "$VERSION" --latest --generate-notes
 
+  # The images of the release. A release made with github.token starts no workflow, so on: release in publish.yml does not
+  # run for it: this job calls that workflow itself (ADR-21).
+  publish:
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
+    needs: [plan, release]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+    secrets: inherit
+
   # the one check that the ruleset of main requires for this workflow: a pull request may skip the builds
   checks:
     if: always()
-    needs: [validate, plan, binaries, image, release]
+    needs: [validate, plan, binaries, image, release, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

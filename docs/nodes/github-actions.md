@@ -22,7 +22,7 @@ title: "GitHub Actions"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Checks every pull request, builds and tests, and releases every merge.</td>
+            <td>Checks every pull request, builds and tests, releases every merge, and publishes the images of every release.</td>
         </tr>
         <tr>
             <th>Node Type</th>

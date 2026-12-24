@@ -104,6 +104,11 @@ tasks:
     cmds:
       - scripts/chart.sh push {{.CLI_ARGS}}
 
+  rulesets:apply:
+    desc: "Put the rulesets of .github/rulesets on GitHub (gh, an admin login). Usage: task rulesets:apply -- [owner/repository]"
+    cmds:
+      - scripts/rulesets.sh {{.CLI_ARGS}}
+
   # --- versions ----------------------------------------------------------------------------
   versions:check:
     desc: Show the pinned and the latest versions

@@ -217,28 +217,40 @@ Not tested: that the model agrees with the code. Who changes the code has to cha
 
 Every change to `main` went through a pull request with a review and all tests, and has a name that says what it is.
 
-How: [Rules of main](../CONTRIBUTING.md#rules-of-main) and [Names](../CONTRIBUTING.md#names). Design: ADR-12.
+How: [Rules of main](../CONTRIBUTING.md#rules-of-main) and [Names](../CONTRIBUTING.md#names); `task rulesets:apply` puts the
+rulesets on GitHub. Design: ADR-12, ADR-22.
 
 - `tests/unit.sh`: "the ruleset of main requires the checks of every pull request"
 - `tests/unit.sh`: "the job checks waits for every other job of the build"
 - `tests/unit.sh`: "names: $want for $branch, $title"
+- `tests/unit.sh`: "rulesets.sh updates the ruleset of main, by its id"
+- `tests/unit.sh`: "rulesets.sh creates the ruleset of the release tags"
+- `tests/unit.sh`: "rulesets.sh leaves a ruleset without a file alone"
+- `tests/unit.sh`: "rulesets.sh for the repository that is given"
 
-Not tested: the rulesets on GitHub itself. They are files here, and somebody has to import them after every change.
+Not tested: the rulesets on GitHub itself, and the API of GitHub: `gh` is a fake. Somebody runs `task rulesets:apply` after
+every change.
 
 ## UC-16: Get a release of every merge
 
-After a merge to `main` I can download the tested binaries, with a version that says from which month it is, and with
-`IMAGE_REPOSITORY` the container image for amd64 and arm64.
+After a merge to `main` I can download the tested binaries, with a version that says from which month it is. With
+`IMAGE_REPOSITORY`, every published GitHub release, also one made by hand, gets its container images for amd64, arm64 and arm/v7,
+built from its tag and tested.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
 - `tests/unit.sh`: "after the release with index 0 comes 1"
 - `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
 - `tests/unit.sh`: "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "only the publish workflow pushes an image"
+- `tests/unit.sh`: "a published GitHub release publishes the images"
+- `tests/unit.sh`: "the release of a merge publishes the images, after the release"
+- `tests/unit.sh`: "the images of a release are built from its tag"
+- `tests/unit.sh`: "every image of a release is tested before it is published"
 
-Not tested: the steps in GitHub Actions that make the tag and the release. They only run on `main`.
+Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
 ## UC-17: Install it on Kubernetes with Helm
 

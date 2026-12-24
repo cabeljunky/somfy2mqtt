@@ -21,8 +21,10 @@ Every Monday the `versions` workflow opens a pull request with the updates. Depe
 
 Merge to `main`. GitHub Actions builds the binaries and the image, tests them, then tags the commit and makes a GitHub release
 with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.0.tgz` (ADR-13, ADR-16). With `IMAGE_REPOSITORY`, the
-image gets the same version, for amd64 and arm64, and the chart goes to `oci://CHART_REPOSITORY` and runs that image. When a
-build or a test fails, there is no tag and no release.
+images get the same version, for amd64, arm64 and arm/v7, and the chart goes to `oci://CHART_REPOSITORY` and runs that image.
+The images come from the workflow `publish`, which builds and tests them again from the tag of the release, some minutes after
+it (ADR-21); a GitHub release made by hand gets its images the same way. When a build or a test fails, there is no tag and no
+release.
 
 The version is `yyyymm.index`, such as `202612.0`: the year and month (UTC), a dot, and an index that starts at 0 in every
 month (ADR-14).
@@ -31,5 +33,6 @@ month (ADR-14).
 - Every change to `main` is a release, also one with only documentation.
 - `main` only takes reviewed pull requests whose checks passed, as one squashed commit: see
   [CONTRIBUTING.md](../CONTRIBUTING.md#rules-of-main). Only GitHub Actions makes the tags of a release, and nobody can move them.
-- The rules are in `.github/rulesets`. Put them on GitHub once: Settings > Rules > Rulesets > New ruleset > Import a ruleset, one
-  per file. When a job is added to the build, add it to the `needs` of the job `checks`: `tests/unit.sh` fails until it is there.
+- The rules are in `.github/rulesets`. Put them on GitHub with `task rulesets:apply` (`gh`, an admin login), and again after
+  every change to them (ADR-22). When a job is added to the build, add it to the `needs` of the job `checks`: `tests/unit.sh`
+  fails until it is there.
