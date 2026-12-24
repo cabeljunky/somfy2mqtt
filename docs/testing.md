@@ -21,6 +21,6 @@ and the OpenTelemetry collector by fakes, and compare frames and configuration w
 ## What is not tested
 
 - The hardware: there is no Raspberry Pi, transmitter, receiver or shutter in the tests or in GitHub Actions.
-- A real MQTT broker and Home Assistant: the tests check the messages that go to them. Amazon Echo goes through Home Assistant.
+- A real MQTT broker and Home Assistant: the tests check the messages that go to them.
 - Kubernetes: `tests/chart.sh` checks what the chart renders, not a cluster; the chart uses the same probes as the container test.
 - A real mirror or registry of your own: the builds were tried by hand with one that does not exist, and fail there.

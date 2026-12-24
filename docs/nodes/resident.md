@@ -22,7 +22,7 @@ title: "Resident"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Moves the shutters: in a browser, with Home Assistant, Echo or a remote.</td>
+            <td>Moves the shutters: in a browser, with Home Assistant or a remote.</td>
         </tr>
         <tr>
             <th>Node Type</th>

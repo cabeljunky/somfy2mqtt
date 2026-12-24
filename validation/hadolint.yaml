@@ -4,3 +4,4 @@ ignored:
   - DL3006  # base images are build arguments; versions.env and .env set them
   - DL3007  # the base of the devcontainer is a tag of DHI that gets security updates
   - DL3008  # apt versions are not pinned: every build takes the latest security updates
+  - DL3018  # apk versions are not pinned, as DL3008: the base image is pinned by digest, and Alpine drops old package versions

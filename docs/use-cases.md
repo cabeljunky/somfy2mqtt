@@ -33,17 +33,15 @@ How: `-mqtt`, and `[MQTT]` in `operateShutters.conf`. Design: ADR-1.
 
 Not tested: a real broker and Home Assistant. The tests check the messages, not the connection.
 
-## UC-3: Ask Amazon Echo to open or close a shutter, through Home Assistant
+## UC-3: A command line of the Python version with `-echo` still starts
 
-Echo switches the shutters through the Alexa integration of Home Assistant, which knows them from MQTT discovery (UC-2).
-somfy2mqtt has no Echo of its own any more; a command line of the Python version with `-echo` still starts.
+somfy2mqtt has no Amazon Echo (ADR-19): voice control is Home Assistant's job (UC-2). An installation that starts with `-echo`
+or `-e` keeps starting; the option does nothing and says so.
 
 How: [Using it](using.md). Design: ADR-19, ADR-1.
 
 - `src/main.rs`: "fn echo_is_accepted_and_ignored"
 - `tests/chart.sh`: "the chart has no Amazon Echo any more"
-
-Not tested: Home Assistant and its Alexa integration.
 
 ## UC-4: Move the shutters on a schedule, also at sunrise and sunset
 
