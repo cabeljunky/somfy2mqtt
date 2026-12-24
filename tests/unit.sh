@@ -41,7 +41,7 @@ EOF
 cat > "$TMP/bin/crane" <<'EOF'
 #!/bin/bash
 echo "crane $*" >> "$HOME/calls"
-[ "$1" != digest ] || echo "sha256:$FAKE_SHA"
+[ "$1" != digest ] || { [ -z "${FAKE_NO_IMAGE:-}" ] || exit 1; echo "sha256:$FAKE_SHA"; }
 EOF
 cat > "$TMP/bin/gh" <<'EOF'
 #!/bin/bash
@@ -181,6 +181,13 @@ rejects "a version with a dash, the old form" "is not a release version" IMAGE_R
 rejects "a tag without a digest" "is not a digest" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 latest
 run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 "r.test/somfy@sha256:$SHA" >/dev/null || fail "image tag"
 called "the tested image gets the version as its one tag" "crane tag r.test/somfy@sha256:$SHA 202612.0"
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh mark cccccccccccccccccccccccccccccccccccccccc "sha256:$SHA" >/dev/null || fail "image mark"
+called "a tested image gets the tag of its commit" "crane tag r.test/somfy@sha256:$SHA sha-cccccccccccccccccccccccccccccccccccccccc"
+rejects "a mark without a full commit" "is not a commit id" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh mark main "sha256:$SHA"
+equal "a release finds the tested image of its commit" "sha256:$SHA" "$(run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh resolve cccccccccccccccccccccccccccccccccccccccc)"
+called "by the tag of the commit" "crane digest r.test/somfy:sha-cccccccccccccccccccccccccccccccccccccccc"
+rejects "no release of a commit that main did not build and test" "no tested image r.test/somfy:sha-cccccccccccccccccccccccccccccccccccccccc" \
+  IMAGE_REPOSITORY=r.test/somfy FAKE_NO_IMAGE=1 -- scripts/image.sh resolve cccccccccccccccccccccccccccccccccccccccc
 run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh vex "sha256:$SHA" >/dev/null || fail "vex without statements"
 not_called "no VEX while vex.json has no statements" "cosign"
 cp vex.json "$TMP/repo/vex.json"
@@ -262,21 +269,29 @@ not_called "rulesets.sh leaves a ruleset without a file alone" "rulesets/7"
 run -- scripts/rulesets.sh other/repo >/dev/null || fail "rulesets.sh for another repository"
 called "rulesets.sh for the repository that is given" "gh api repos/other/repo/rulesets"
 
-# --- release and publish (ADR-21) -----------------------------------------------------------------
-# only publish.yml pushes an image: on a published release, and called by the build after the release of a merge
-equal "only the publish workflow pushes an image" "publish.yml" \
-  "$(grep -l 'scripts/image.sh \(release\|tag\)' .github/workflows/*.yml | xargs -n 1 basename | xargs)"
+# --- release and publish (ADR-21, ADR-25) --------------------------------------------------------
+# a merge builds the image once; a release promotes that tested image and builds nothing
+equal "only the build of a merge builds the image of a release" "build.yml" \
+  "$(grep -l 'scripts/image.sh release' .github/workflows/*.yml | xargs -n 1 basename | xargs)"
+equal "the image of a merge is built once, and only for a merge" "push" \
+  "$(yq -r '.jobs["image-build"].if' .github/workflows/build.yml | grep -o "== 'push'" | tr -d "=' ")"
+equal "every platform of exactly that image is tested, by its digest" "amd64 arm64 armv7 image-build tests/container.sh" \
+  "$(yq -r '.jobs["image-test"] | ([.strategy.matrix.include[].arch] | join(" ")) + " " + .needs + " " + (.steps[] | select(.name == "Test it") | .run)' .github/workflows/build.yml)"
+equal "only a release after all tests marks the image as tested" "binaries image-test" \
+  "$(yq -r '.jobs.release.needs | map(select(. == "binaries" or . == "image-test")) | join(" ")' .github/workflows/build.yml)"
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "the release marks the tested image with its commit" "1" "$(grep -c 'scripts/image.sh mark "$GITHUB_SHA" "$DIGEST"' .github/workflows/build.yml)"
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "a release promotes the tested image, and builds nothing" "0 1" \
+  "$(grep -c 'image.sh \(release\|build\)\|docker build' .github/workflows/publish.yml) $(grep -c 'scripts/image.sh tag "$VERSION" "$DIGEST"' .github/workflows/publish.yml)"
 equal "a published GitHub release publishes the images" "published" "$(yq -r '.on.release.types | join(" ")' .github/workflows/publish.yml)"
 equal "the release of a merge publishes the images, after the release" "./.github/workflows/publish.yml release" \
   "$(yq -r '.jobs.publish | .uses + " " + ([.needs[] | select(. == "release")] | join(" "))' .github/workflows/build.yml)"
-# shellcheck disable=SC2016  # an expression of GitHub Actions, not of the shell
-equal "the images of a release are built from its tag" "3" \
-  "$(grep -cF 'ref: refs/tags/${{ inputs.version || github.event.release.tag_name }}' .github/workflows/publish.yml)"
-equal "every platform of the image of a release is tested before it gets its tag" "amd64 arm64 armv7 tests/container.sh test" \
-  "$(yq -r '(.jobs.test | ([.strategy.matrix.include[].arch] | join(" ")) + " " + (.steps[] | select(.name == "Test it") | .run))
-    + " " + ([.jobs.tag.needs[] | select(. == "test")] | join(" "))' .github/workflows/publish.yml)"
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "the release of a merge promotes the digest that was tested" '${{ needs.image-build.outputs.digest }}' \
+  "$(yq -r '.jobs.publish.with.digest' .github/workflows/build.yml)"
 equal "the VEX is signed by the identity of the workflow" "write write" \
-  "$(yq -r '.jobs.tag.permissions["id-token"]' .github/workflows/publish.yml) $(yq -r '.jobs.publish.permissions["id-token"]' .github/workflows/build.yml)"
+  "$(yq -r '.jobs.promote.permissions["id-token"]' .github/workflows/publish.yml) $(yq -r '.jobs.publish.permissions["id-token"]' .github/workflows/build.yml)"
 
 while IFS='|' read -r want branch title; do
   if out=$(tests/names.sh "$branch" "$title" 2>&1); then got=ok; else got=no; fi

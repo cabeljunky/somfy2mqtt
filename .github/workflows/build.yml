@@ -1,8 +1,10 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-# Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests the image: for a pull
-# request that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub
-# release with the binaries (docs/versions.md). Then the publish workflow builds the multi-arch image of that release, with
-# its SBOM, provenance and VEX, and publishes it to IMAGE_REPOSITORY, by default ghcr.io (ADR-21, ADR-23, ADR-24, docs/ci.md).
+# Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
+# request that changes the code, and on every merge to main. A merge builds the image once (ADR-25): one multi-arch image with
+# its SBOM and provenance, pushed to IMAGE_REPOSITORY (by default ghcr.io, ADR-24) by digest, and every platform of exactly
+# that digest is tested. A merge is also a release: a tag yyyymm.index and a GitHub release with the binaries
+# (docs/versions.md); the tested image gets the tag sha-<commit>, and the publish workflow promotes it to <version>, with its
+# VEX. Nothing is built again for a release.
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
 name: build
 
@@ -89,9 +91,10 @@ jobs:
           path: build/somfy2mqtt-${{ matrix.target }}
           if-no-files-found: error
 
+  # a pull request: the image of every platform, built and tested here; nothing is pushed
   image:
     needs: [validate, plan]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' && github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,9 +129,85 @@ jobs:
       - name: Test it
         run: tests/container.sh
 
-  release:
+  # a merge: the image of the release, built once (ADR-25). Pushed by digest only: it has no tag until it is tested.
+  image-build:
+    needs: [validate, plan]
     if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
-    needs: [plan, binaries, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      # the build stages run on this runner; nothing runs for the target platforms
+      - name: One multi-arch build, with SBOM and provenance, pushed by digest
+        id: release
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          image=$(scripts/image.sh release)
+          echo "digest=${image##*@}" | tee -a "$GITHUB_OUTPUT"
+
+  # every platform of exactly that image, by its digest
+  image-test:
+    needs: image-build
+    if: ${{ !cancelled() && !failure() && needs.image-build.outputs.digest != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          # Raspberry Pi OS 32-bit (Pi 2, 3, 4, 5): started with QEMU
+          - arch: armv7
+            runner: ubuntu-24.04-arm
+    name: image-test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: QEMU for arm/v7
+        if: matrix.arch == 'armv7'
+        run: |
+          binfmt=$(bash -c '. scripts/lib.sh; image_from docker.io "$BINFMT"')
+          docker run --privileged --rm "$binfmt" --install arm
+      - name: The image of this platform, by its digest
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+          DIGEST: ${{ needs.image-build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          scripts/image.sh pull "$DIGEST" "$ARCH"
+      - name: Test it
+        run: tests/container.sh
+
+  release:
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && needs.image-build.outputs.digest != '' }}
+    needs: [plan, binaries, image-build, image-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -152,6 +231,16 @@ jobs:
             [ -f "release/somfy2mqtt-$name" ] || { echo "::error::somfy2mqtt-$name is missing"; exit 1; }
           done
           cd release && sha256sum somfy2mqtt-* | tee SHA256SUMS
+      # after all builds and tests: sha-<commit> marks the image as tested, the one that publish promotes (ADR-25)
+      - name: The tested image, tagged sha-<commit>
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+          DIGEST: ${{ needs.image-build.outputs.digest }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          scripts/image.sh mark "$GITHUB_SHA" "$DIGEST"
       - name: The Helm chart, for the image of this release
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
@@ -173,11 +262,11 @@ jobs:
           gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
           --title "$VERSION" --latest --generate-notes
 
-  # The images of the release. A release made with github.token starts no workflow, so on: release in publish.yml does not
-  # run for it: this job calls that workflow itself (ADR-21).
+  # The image of the release: the tested one, promoted. A release made with github.token starts no workflow, so on: release
+  # in publish.yml does not run for it: this job calls that workflow itself (ADR-21, ADR-25).
   publish:
     if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
-    needs: [plan, release]
+    needs: [plan, image-build, release]
     permissions:
       contents: read
       packages: write
@@ -185,12 +274,13 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       version: ${{ needs.plan.outputs.version }}
+      digest: ${{ needs.image-build.outputs.digest }}
     secrets: inherit
 
   # the one check that the ruleset of main requires for this workflow: a pull request may skip the builds
   checks:
     if: always()
-    needs: [validate, plan, binaries, image, release, publish]
+    needs: [validate, plan, binaries, image, image-build, image-test, release, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -271,7 +271,7 @@ Status: accepted; the tags per architecture are replaced by ADR-23
 
 ## ADR-21: The images are published on a GitHub release, from its tag
 
-Status: accepted; the build per architecture and its tags are replaced by ADR-23, "only with IMAGE_REPOSITORY" by ADR-24
+Status: accepted; the build per architecture and its tags are replaced by ADR-23, "only with IMAGE_REPOSITORY" by ADR-24, the build from the tag by ADR-25
 
 - **Why:** asked for by the maintainer: on a release, build and publish the container images. They were pushed by the build of
   a merge, before the release existed, and only that build could publish them.
@@ -305,7 +305,7 @@ Status: accepted
 
 ## ADR-23: One multi-arch image per release, with an SBOM, provenance and a signed VEX
 
-Status: accepted
+Status: accepted; the build and test in the publish workflow are replaced by ADR-25
 
 - **Why:** asked for by the maintainer: one multi-arch build and image, and an SBOM and VEX with the published image, as the
   Docker Hardened Images have. A release had an image per architecture, `<version>-<arch>`, joined into `<version>` after
@@ -355,3 +355,24 @@ Status: accepted
 - **Result:** the first release makes the packages `somfy2mqtt` and `charts/somfy2mqtt` on ghcr.io. A new package can start
   as private: check its visibility under *Packages* once. Another registry needs `IMAGE_REPOSITORY` in `ENV_FILE`, and
   `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`.
+
+## ADR-25: Build the image once: a release promotes the image that was tested
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: the release and the publish workflow built the image again from the tag, though the
+  build of the merge had already built and tested it. A new build is other bytes than the tested ones, and costs a build and
+  a test more.
+- **Choice:** the build of a merge to `main` makes the image once (`image-build`): the multi-arch build of ADR-23, with
+  SBOM and provenance, pushed to `IMAGE_REPOSITORY` by digest only. `image-test` pulls every platform of exactly that digest
+  and runs `tests/container.sh`. After all tests the job `release` tags it `sha-<commit>` (`scripts/image.sh mark`): only a
+  tested image has that tag. `publish` then promotes and builds nothing: the digest of the build, or that of `sha-<commit>`
+  of the release's commit (`scripts/image.sh resolve`), gets the tag `<version>` and the VEX. A pull request still builds and
+  tests each platform apart, and pushes nothing.
+- **Other options:** build again from the tag (ADR-21, ADR-23: untested bytes); keep the tested image as an artifact of the
+  workflow (three images of about 9 MB between workflows, and none for a release made by hand); push only on a release (the
+  build of the merge has nothing to promote).
+- **Result:** every merge pushes an image by digest, also one whose tests fail: it gets no tag. `sha-<commit>` tags stay in
+  the registry, one per merge. A GitHub release made by hand can only be of a commit that the build of `main` built and
+  tested; for another it fails with a message. The VEX is still attached at the promotion, from `vex.json` of the tag. The
+  chart of the release still runs `IMAGE_REPOSITORY:<version>`.
