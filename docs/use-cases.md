@@ -152,9 +152,10 @@ How: [Building it](building.md). Design: ADR-7, ADR-9.
 - `tests/unit.sh`: "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit"
 - `tests/binaries.sh`: "every binary starts on a model of the CPU of its Raspberry Pi"
 - `tests/binaries.sh`: "a binary for every Raspberry Pi 2, 3, 4 and 5"
+- `tests/unit.sh`: "the build makes every binary of task build, each in a job of its own"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 5 is built for its Cortex-A76"
 
-Not tested here: the image of the devcontainer. GitHub Actions builds the binaries in it on every pull request, and starts each
+Not tested here: the image of the devcontainer. GitHub Actions builds the binaries in it on every pull request, one job per binary, and starts each
 one on a QEMU model of the CPU of its Pi (`tests/binaries.sh`); not on a real Pi. QEMU has no 32-bit model of the Cortex-A53, A72
 or A76: the `rpi3/4/5-armv7` ones start on its ARMv8 model `max`.
 

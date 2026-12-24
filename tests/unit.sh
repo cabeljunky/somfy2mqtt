@@ -232,6 +232,9 @@ required=$(jq -r '.rules[] | select(.type == "required_status_checks") | .parame
   .github/rulesets/protect-main.json | sort | xargs)
 always=$( { yq -r '.jobs | keys | .[]' .github/workflows/validate.yml; echo checks; echo names; } | sort | xargs)
 equal "the ruleset of main requires the checks of every pull request" "$always" "$required"
+# a binary of task build that the matrix does not build is not in the release
+equal "the build makes every binary of task build, each in a job of its own" "$(bash -c '. scripts/lib.sh; target_names' | xargs)" \
+  "$(yq -r '.jobs.binaries.strategy.matrix.target | join(" ")' .github/workflows/build.yml)"
 jobs=$(yq -r '.jobs | keys | .[] | select(. != "checks")' .github/workflows/build.yml | sort | xargs)
 equal "the job checks waits for every other job of the build" "$jobs" "$(yq -r '.jobs.checks.needs[]' .github/workflows/build.yml | sort | xargs)"
 # scripts/rulesets.sh (ADR-22): the ruleset of the same name is updated, a new one created, others are left alone
