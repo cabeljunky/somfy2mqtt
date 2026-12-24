@@ -78,7 +78,14 @@ cmd_release() {
   for a in "${ARCHS[@]}"; do platforms+=("$(platform "$a")"); done
   b=$(builder)
   meta=$(mktemp)
+  # the repository of the source links the image to it, such as a package of ghcr.io to its GitHub repository
+  local source=() url
+  if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    url=${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY
+    source=(--label "org.opencontainers.image.source=$url" --annotation "index:org.opencontainers.image.source=$url")
+  fi
   docker buildx build --builder "$b" --file Containerfile --platform "$(IFS=,; echo "${platforms[*]}")" "${BUILD_ARGS[@]}" \
+    ${source[@]+"${source[@]}"} --label org.opencontainers.image.licenses=GPL-3.0-or-later \
     --attest "type=sbom,generator=$(image_from docker.io "$SBOM_SCANNER")" --attest type=provenance,mode=min \
     --output "type=image,name=$repo,push-by-digest=true,name-canonical=true,push=true" \
     --metadata-file "$meta" . >&2 || die "the multi-arch build failed"
