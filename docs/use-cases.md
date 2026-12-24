@@ -234,21 +234,27 @@ every change.
 ## UC-16: Get a release of every merge
 
 After a merge to `main` I can download the tested binaries, with a version that says from which month it is. With
-`IMAGE_REPOSITORY`, every published GitHub release, also one made by hand, gets its container images for amd64, arm64 and arm/v7,
-built from its tag and tested.
+`IMAGE_REPOSITORY`, every published GitHub release, also one made by hand, gets one multi-arch container image for amd64, arm64
+and arm/v7, built from its tag, and tested before it gets the tag of the version.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
 - `tests/unit.sh`: "after the release with index 0 comes 1"
-- `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
-- `tests/unit.sh`: "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "a release is pushed by its digest only, without a tag"
+- `tests/unit.sh`: "a release gives the digest of the image"
+- `tests/unit.sh`: "the test of a release pulls one platform of exactly that image"
+- `tests/unit.sh`: "and tests it as somfy2mqtt:dev"
+- `tests/unit.sh`: "the tested image gets the version as its one tag"
+- `tests/unit.sh`: "a tag without a release version"
+- `tests/unit.sh`: "a tag without a digest"
 - `tests/unit.sh`: "only the publish workflow pushes an image"
 - `tests/unit.sh`: "a published GitHub release publishes the images"
 - `tests/unit.sh`: "the release of a merge publishes the images, after the release"
 - `tests/unit.sh`: "the images of a release are built from its tag"
-- `tests/unit.sh`: "every image of a release is tested before it is published"
+- `tests/unit.sh`: "every platform of the image of a release is tested before it gets its tag"
 
 Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
@@ -319,9 +325,8 @@ and runs as nonroot, like the Docker Hardened Images. It never sends a rolling c
 
 How: [Running it](running.md#containers-and-kubernetes). Design: ADR-20, ADR-3.
 
-- `tests/unit.sh`: "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
 - `tests/unit.sh`: "the image of a Pi 2 is built for linux/arm/v7, also on another machine"
-- `tests/unit.sh`: "the image of a Pi 2 is pushed with its own tag"
 - `tests/container-structure-test.yaml`: "the users of the Docker Hardened Images: root and nonroot"
 - `tests/container-structure-test.yaml`: "the config belongs to nonroot, and only nonroot reads it (the MQTT password)"
 - `tests/container-structure-test.yaml`: "no libc or loader: the binary is static"
@@ -335,3 +340,25 @@ How: [Running it](running.md#containers-and-kubernetes). Design: ADR-20, ADR-3.
 - `tests/chart.sh`: "the network of the host with port 80 needs root"
 
 Not tested: a real Pi, and the GPIO as nonroot. GitHub Actions starts the arm/v7 image with QEMU; arm64 and amd64 natively.
+
+## UC-21: Know what is in the image, and which vulnerabilities do not apply
+
+The published image says what it is made of and how it was built, like the Docker Hardened Images: an SBOM and provenance for
+every platform, and the VEX statements of the maintainers, signed, so that a scanner such as Trivy or Grype can leave out what
+does not apply.
+
+How: [Release](versions.md#sbom-provenance-and-vex); statements in `vex.json`. Design: ADR-23.
+
+- `tests/unit.sh`: "a release has an SBOM, by the pinned Syft of BuildKit"
+- `tests/unit.sh`: "a release has provenance"
+- `tests/unit.sh`: "the binary has its crates in it, by the pinned cargo auditable"
+- `tests/unit.sh`: "a release is built by the pinned BuildKit"
+- `tests/unit.sh`: "no VEX while vex.json has no statements"
+- `tests/unit.sh`: "the VEX is a signed OpenVEX attestation of the image, by its digest"
+- `tests/unit.sh`: "of exactly the image of the release"
+- `tests/unit.sh`: "the VEX names the image as the product of every statement"
+- `tests/unit.sh`: "the VEX has only the fields of OpenVEX"
+- `tests/unit.sh`: "the VEX is signed by the identity of the workflow"
+
+Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand
+with a local registry (ADR-23).

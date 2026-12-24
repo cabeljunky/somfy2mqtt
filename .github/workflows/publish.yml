@@ -1,8 +1,11 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-# Builds the container images of a release from its tag, tests them and publishes them (ADR-21): IMAGE_REPOSITORY:<version>-<arch>
-# for amd64, arm64 and arm/v7, then IMAGE_REPOSITORY:<version> for all three. Only when IMAGE_REPOSITORY is set (docs/ci.md).
+# Publishes the container image of a release (ADR-21, ADR-23), from its tag, only when IMAGE_REPOSITORY is set (docs/ci.md):
+#   1. one multi-arch build for amd64, arm64 and arm/v7, with an SBOM and provenance, pushed by digest only, without a tag
+#   2. each platform of exactly that image pulled by its digest and tested
+#   3. then the tag IMAGE_REPOSITORY:<version>, and vex.json as a signed OpenVEX attestation (cosign, keyless)
+# It runs for:
 #   - a published GitHub release, such as one made by hand
-#   - the build workflow, after the release of a merge to main (a release made with github.token starts no workflow)
+#   - the build workflow, after the release of a merge (a release made with github.token starts no workflow)
 #   - by hand: Actions > publish > Run workflow, with the version, such as to publish an older release again
 name: publish
 
@@ -29,7 +32,38 @@ concurrency:
   group: publish-${{ inputs.version || github.event.release.tag_name }}
 
 jobs:
-  image:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.version || github.event.release.tag_name }}
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      # the build stages run on this runner; nothing runs for the target platforms
+      - name: One multi-arch build, pushed by digest
+        id: release
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
+          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          image=$(scripts/image.sh release)
+          echo "digest=${image##*@}" | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    needs: build
+    if: needs.build.outputs.digest != ''
     strategy:
       fail-fast: false
       matrix:
@@ -38,15 +72,15 @@ jobs:
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
-          # Raspberry Pi OS 32-bit (Pi 2, 3, 4, 5): built on arm64 without emulation, started with QEMU in the test
+          # Raspberry Pi OS 32-bit (Pi 2, 3, 4, 5): started with QEMU
           - arch: armv7
             runner: ubuntu-24.04-arm
-    name: image (${{ matrix.arch }})
+    name: test (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,36 +89,33 @@ jobs:
       - uses: ./.github/actions/tools
         with:
           env-file: ${{ vars.ENV_FILE }}
-      - name: Build the image
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: scripts/image.sh build somfy2mqtt:dev "$ARCH"
       - name: QEMU for arm/v7
         if: matrix.arch == 'armv7'
         run: |
           binfmt=$(bash -c '. scripts/lib.sh; image_from docker.io "$BINFMT"')
           docker run --privileged --rm "$binfmt" --install arm
-      - name: Test it
-        run: tests/container.sh
-      - name: Publish it
+      - name: The image of this platform, by its digest
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
-          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          DIGEST: ${{ needs.build.outputs.digest }}
           ARCH: ${{ matrix.arch }}
         run: |
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
           printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh push "$VERSION" "$ARCH"
+          scripts/image.sh pull "$DIGEST" "$ARCH"
+      - name: Test it
+        run: tests/container.sh
 
-  index:
-    needs: image
+  tag:
+    needs: [build, test]
+    if: needs.build.outputs.digest != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless signing of the VEX: the identity of this workflow, through Sigstore
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,13 +124,14 @@ jobs:
       - uses: ./.github/actions/tools
         with:
           env-file: ${{ vars.ENV_FILE }}
-      - name: One tag for amd64, arm64 and arm/v7
+      - name: The tag of the release, and the VEX
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
           VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
           printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh index "$VERSION"
+          scripts/image.sh tag "$VERSION" "$DIGEST"
+          scripts/image.sh vex "$DIGEST"

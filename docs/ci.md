@@ -5,11 +5,12 @@
 | `validate` | every pull request | `task validate`, the unit tests and the Rust tests |
 | `names` | every pull request | the name of the branch and the title: [CONTRIBUTING.md](../CONTRIBUTING.md#names) |
 | `build` | every pull request, and every merge to `main` | the binaries in the devcontainer, each started on a QEMU model of the CPU of its Raspberry Pi 2, 3, 4 or 5, the image for amd64, arm64 and arm/v7 and its test, when the code changes; `checks` waits for all jobs. A merge also makes a release with the Helm chart ([versions.md](versions.md#release)), then calls `publish` |
-| `publish` | a published GitHub release, the release of a merge, or by hand with a version | the images of that release from its tag, tested, then pushed to `IMAGE_REPOSITORY` (ADR-21) |
+| `publish` | a published GitHub release, the release of a merge, or by hand with a version | one multi-arch image of that release from its tag, with SBOM and provenance, pushed by digest; every platform tested; then the tag `<version>` and a signed VEX (ADR-21, ADR-23) |
 | `versions` | every Monday | pull request with new versions |
 
-The binaries are artifacts of the workflow run. The images are published for every GitHub release, after their test, but only
-when `IMAGE_REPOSITORY` is set. Without it, they are only built and tested. When a push fails, run *Actions > publish > Run
+The binaries are artifacts of the workflow run. The image is published for every GitHub release, but only when
+`IMAGE_REPOSITORY` is set; it gets its tag after the test of every platform. Without it, the build only tests the image of each
+platform. When a push fails, run *Actions > publish > Run
 workflow* with the version of the release.
 
 ## Set up once

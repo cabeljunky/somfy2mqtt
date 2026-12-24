@@ -18,7 +18,7 @@ title: "Actions Push Image"
         </tr>
         <tr>
             <th>Description</th>
-            <td>With IMAGE_REPOSITORY: the images of every GitHub release, built from its tag and tested (publish.yml).</td>
+            <td>With IMAGE_REPOSITORY: one multi-arch image per GitHub release, with SBOM and provenance, by digest; then the tag &lt;version&gt; and the VEX.</td>
         </tr>
         <tr>
             <th>Protocol</th>

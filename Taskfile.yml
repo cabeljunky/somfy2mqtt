@@ -89,10 +89,10 @@ tasks:
     cmds:
       - scripts/image.sh build {{.CLI_ARGS}}
 
-  image:push:
-    desc: "Push somfy2mqtt:dev to IMAGE_REPOSITORY as <version>-<arch>. Usage: task image:push -- <version>"
+  image:release:
+    desc: "The multi-arch image (amd64, arm64, arm/v7) with SBOM and provenance, pushed to IMAGE_REPOSITORY by digest"
     cmds:
-      - scripts/image.sh push {{.CLI_ARGS}}
+      - scripts/image.sh release
 
   chart:package:
     desc: "The Helm chart of a release, for the image of IMAGE_REPOSITORY. Usage: task chart:package -- <version>"

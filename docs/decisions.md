@@ -246,7 +246,7 @@ Status: accepted
 
 ## ADR-20: The image is Alpine, static, distroless and nonroot, for every Raspberry Pi 2 to 5
 
-Status: accepted
+Status: accepted; the tags per architecture are replaced by ADR-23
 
 - **Why:** asked for by the maintainer: Alpine images, distroless and nonroot like the Docker Hardened Images, that run on a
   Raspberry Pi 2, 3, 4 and 5. The image was Debian, ran as root, and had no arm/v7: a Pi 2, or any Pi with the 32-bit Raspberry
@@ -271,7 +271,7 @@ Status: accepted
 
 ## ADR-21: The images are published on a GitHub release, from its tag
 
-Status: accepted
+Status: accepted; the build per architecture and its tags are replaced by ADR-23
 
 - **Why:** asked for by the maintainer: on a release, build and publish the container images. They were pushed by the build of
   a merge, before the release existed, and only that build could publish them.
@@ -302,3 +302,32 @@ Status: accepted
   hand, as before.
 - **Result:** after a change to a ruleset, run `task rulesets:apply` once it is merged. `tests/unit.sh` checks the calls with a
   fake `gh`, not GitHub itself.
+
+## ADR-23: One multi-arch image per release, with an SBOM, provenance and a signed VEX
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: one multi-arch build and image, and an SBOM and VEX with the published image, as the
+  Docker Hardened Images have. A release had an image per architecture, `<version>-<arch>`, joined into `<version>` after
+  the push, and nothing that says what is in it.
+- **Choice:** `scripts/image.sh release` builds amd64, arm64 and arm/v7 in one `docker buildx build`, with a BuildKit of the
+  pinned version (`BUILDKIT`): the stages run on the build machine (ADR-20), so one runner builds all three. It adds an SBOM
+  per platform (SPDX, by the pinned Syft of BuildKit, `SBOM_SCANNER`) and provenance (SLSA, `mode=min`: no build arguments),
+  as attestations in the image index, and pushes it by digest only. The publish workflow pulls each platform of exactly that
+  digest and runs `tests/container.sh` on it; only then `crane tag` gives it `<version>`, the one tag of a release. The
+  binary is built with `cargo auditable` (pinned by checksum), so the SBOM lists the crates that are in it; the stage
+  `rootfs` is scanned too, for the Alpine packages of the CA certificates and the time zones. `vex.json` (OpenVEX) has the
+  statements of the maintainers; `scripts/image.sh vex` makes the image the product of each and attaches it with
+  `cosign attest --type openvex`, signed keyless with the identity of the workflow (GitHub OIDC, Sigstore).
+- **Other options:** keep a build per architecture and join them (three images that are tested apart from what is tagged);
+  keep the tags `<version>-<arch>` as well (Docker, containerd and Kubernetes choose the platform themselves); Syft on
+  `Cargo.lock` (it lists crates of every platform and feature, also those not in the binary); the VEX unsigned, with `oras
+  attach` (anybody with push rights could change it), or signed without the public log (verifiers have to accept that);
+  `docker scout attestation add` (one more tool and login).
+- **Result:** a release has one tag; a platform is still reachable by its digest. The signature of the VEX is in the public
+  log of Sigstore (Rekor), with the name of the image and of the workflow, also for a private repository. While `vex.json`
+  has no statements there is no VEX: OpenVEX needs at least one. The SBOM of `rootfs` lists all 18 packages of that Alpine
+  stage, though only the files of `ca-certificates` and `tzdata` are in the image: a scanner can report more than there is;
+  a VEX statement says so. An own CA in `certs/ca` is trusted by the BuildKit of a release for the registry and the mirror
+  of docker.io. That the SBOM lists the 127 crates and the Alpine packages, for each platform, was checked by hand with a
+  build into an OCI archive; the push, the tag and the signature only run in GitHub Actions.

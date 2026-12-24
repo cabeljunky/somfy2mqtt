@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests the image: for a pull
 # request that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub
-# release with the binaries (docs/versions.md). Then the publish workflow builds the images of that release and publishes them,
-# when IMAGE_REPOSITORY is set (ADR-21, docs/ci.md).
+# release with the binaries (docs/versions.md). Then the publish workflow builds the multi-arch image of that release, with
+# its SBOM, provenance and VEX, and publishes it when IMAGE_REPOSITORY is set (ADR-21, ADR-23, docs/ci.md).
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
 name: build
 
@@ -168,6 +168,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # the keyless signature of the VEX
     uses: ./.github/workflows/publish.yml
     with:
       version: ${{ needs.plan.outputs.version }}
