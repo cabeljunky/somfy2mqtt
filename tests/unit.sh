@@ -284,6 +284,12 @@ equal "the release marks the tested image with its commit" "1" "$(grep -c 'scrip
 # shellcheck disable=SC2016  # the literal text of the workflow
 equal "a release promotes the tested image, and builds nothing" "0 1" \
   "$(grep -c 'image.sh \(release\|build\)\|docker build' .github/workflows/publish.yml) $(grep -c 'scripts/image.sh tag "$VERSION" "$DIGEST"' .github/workflows/publish.yml)"
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "a running build of main is never cancelled, so the newest merge gets a release" "\${{ github.event_name == 'pull_request' }}" \
+  "$(yq -r '.concurrency["cancel-in-progress"]' .github/workflows/build.yml)"
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "a release lists every pull request since the previous one, at its commit" "1 1" \
+  "$(grep -c -- '--target "$GITHUB_SHA"' .github/workflows/build.yml) $(grep -c -- '--generate-notes' .github/workflows/build.yml)"
 equal "a published GitHub release publishes the images" "published" "$(yq -r '.on.release.types | join(" ")' .github/workflows/publish.yml)"
 equal "the release of a merge publishes the images, after the release" "./.github/workflows/publish.yml release" \
   "$(yq -r '.jobs.publish | .uses + " " + ([.needs[] | select(. == "release")] | join(" "))' .github/workflows/build.yml)"
