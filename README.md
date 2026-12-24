@@ -100,7 +100,7 @@ Containerfile         the container image
 charts/somfy2mqtt/    the Helm chart for Kubernetes
 certs/ca/             own CAs that the devcontainer trusts
 tests/                unit tests of the scripts, the chart test, the container test
-compose.yaml          the app, and the devcontainer with .devcontainer/
+compose.yaml          the app; the devcontainer has its own in .devcontainer/
 .github/              GitHub Actions
 ```
 

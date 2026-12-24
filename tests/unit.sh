@@ -17,7 +17,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
 cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml vex.json "$TMP/repo/"
-mkdir "$TMP/repo/.github" && cp -R .github/rulesets "$TMP/repo/.github/"
+mkdir "$TMP/repo/.github" "$TMP/repo/.devcontainer" && cp -R .github/rulesets "$TMP/repo/.github/"
 SHA=$(printf 'b%.0s' {1..64})
 REAL_UNAME=$(command -v uname)
 
@@ -122,15 +122,22 @@ else fail "every CPU has its own target folder, so the builds do not undo each o
 equal "in the devcontainer a command just runs" "hello" "$(run SOMFY_DEVCONTAINER=1 -- scripts/devcontainer.sh echo hello)"
 not_called "in the devcontainer, no Docker" "docker"
 run FAKE_OS=Linux -- scripts/devcontainer.sh scripts/build.sh pi >/dev/null || fail "devcontainer on Linux"
-called "task build runs in the devcontainer service of compose.yaml" \
-  "docker compose --file compose.yaml --profile devcontainer run --rm --build --quiet-build --no-TTY --interactive=false"
+called "task build runs in the devcontainer service of .devcontainer/compose.yaml" \
+  "docker compose --file .devcontainer/compose.yaml run --rm --build --quiet-build --no-TTY --interactive=false"
 called "on Linux the files keep the owner of the caller" "--user $(id -u):$(id -g) --env HOME=/tmp devcontainer scripts/build.sh pi"
+touch "$TMP/repo/.env"
+run FAKE_OS=Linux -- scripts/devcontainer.sh true >/dev/null || fail "devcontainer with a .env"
+called "the devcontainer gets the settings of the .env of the repository" "docker compose --file .devcontainer/compose.yaml --env-file .env run"
+rm "$TMP/repo/.env"
+equal "an editor gets the .env of the repository too" "ln -sf ../.env .devcontainer/.env compose.yaml" \
+  "$(jq -r '.initializeCommand + " " + .dockerComposeFile' .devcontainer/devcontainer.json)"
+equal "the compose.yaml of the app has no devcontainer" "somfy2mqtt" "$(yq -r '.services | keys | join(" ")' compose.yaml)"
 run FAKE_OS=Darwin -- scripts/devcontainer.sh cargo test >/dev/null || fail "devcontainer on a Mac"
 not_called "on a Mac Docker Desktop keeps the owner" "--user"
 called "on a Mac the command runs after the socket gets the group docker" "devcontainer bash -c sudo chgrp docker /var/run/docker.sock"
 # shellcheck disable=SC2016  # the text of the file
-if grep -qF '${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE' compose.yaml; then pass; else fail "the devcontainer uses the registry of .env"; fi
-if grep -qF 'CARGO_TARGET_DIR: /workspaces/somfy2mqtt/target/linux' compose.yaml; then pass
+if grep -qF '${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE' .devcontainer/compose.yaml; then pass; else fail "the devcontainer uses the registry of .env"; fi
+if grep -qF 'CARGO_TARGET_DIR: /workspaces/somfy2mqtt/target/linux' .devcontainer/compose.yaml; then pass
 else fail "the devcontainer builds in target/linux, apart from the builds of the computer"; fi
 
 # --- the container image -----------------------------------------------------------------------------
