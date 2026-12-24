@@ -3,7 +3,7 @@
 | File | What |
 | --- | --- |
 | `rust-toolchain.toml` | the Rust of every build, with its components and targets |
-| `versions.env` | the base images of the `Containerfile` (Rust on Alpine, Alpine) and QEMU for the arm/v7 test (`BINFMT`), by digest |
+| `versions.env` | the base images of the `Containerfile` (Rust on Alpine, Alpine), QEMU for the arm/v7 test (`BINFMT`), BuildKit and its SBOM scanner for a release (`BUILDKIT`, `SBOM_SCANNER`), by digest; `cargo auditable` by checksum |
 | `Containerfile` | the same as defaults of its `ARG`s: `task validate -- versions` checks that they agree |
 | `scripts/tools.txt` | the tools of the devcontainer and CI, and rustup, with checksums |
 | `Cargo.lock` | the crates: Dependabot updates them |
@@ -22,13 +22,37 @@ Every Monday the `versions` workflow opens a pull request with the updates. Depe
 Merge to `main`. GitHub Actions builds the binaries and the image, tests them, then tags the commit and makes a GitHub release
 with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.0.tgz` (ADR-13, ADR-16). With `IMAGE_REPOSITORY`, the
 images get the same version, for amd64, arm64 and arm/v7, and the chart goes to `oci://CHART_REPOSITORY` and runs that image.
-The images come from the workflow `publish`, which builds and tests them again from the tag of the release, some minutes after
-it (ADR-21); a GitHub release made by hand gets its images the same way. When a build or a test fails, there is no tag and no
+The image comes from the workflow `publish`, one multi-arch build from the tag of the release, tested on every platform before it
+gets its tag, some minutes after the release (ADR-21, ADR-23); a GitHub release made by hand gets its image the same way. When a build or a test fails, there is no tag and no
 release.
 
 The version is `yyyymm.index`, such as `202612.0`: the year and month (UTC), a dot, and an index that starts at 0 in every
 month (ADR-14).
 `scripts/version.sh` prints the next one, from the tags that your clone has.
+
+### SBOM, provenance and VEX
+
+The image of a release is one multi-arch image, `IMAGE_REPOSITORY:<version>`, for amd64, arm64 and arm/v7 (ADR-23). Every
+platform has an SBOM (SPDX) of only what is in the image: the crates of the binary and the two Alpine packages
+`ca-certificates-bundle` and `tzdata`; and
+provenance (SLSA), as attestations in the image. The VEX of `vex.json` is attached with cosign, signed by the publish workflow:
+
+```sh
+docker buildx imagetools inspect IMAGE_REPOSITORY:<version> --format '{{ json (index .SBOM "linux/arm64").SPDX }}'
+docker buildx imagetools inspect IMAGE_REPOSITORY:<version> --format '{{ json .Provenance }}'
+cosign verify-attestation --type openvex IMAGE_REPOSITORY:<version> \
+  --certificate-identity-regexp '^https://github.com/<owner>/somfy2mqtt/.github/workflows/publish.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+trivy image --vex oci IMAGE_REPOSITORY:<version>        # leaves out what the VEX says does not apply
+```
+
+A statement in `vex.json` (OpenVEX 0.2.0), for a vulnerability that a scanner reports but that does not apply; the product,
+the image of the release, is filled in when it is published. Without statements a release has no VEX.
+
+```json
+{ "vulnerability": { "name": "CVE-2026-12345" }, "status": "not_affected",
+  "justification": "vulnerable_code_not_in_execute_path", "impact_statement": "somfy2mqtt does not use ..." }
+```
 
 - Every change to `main` is a release, also one with only documentation.
 - `main` only takes reviewed pull requests whose checks passed, as one squashed commit: see

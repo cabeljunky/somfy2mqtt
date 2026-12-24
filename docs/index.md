@@ -49,6 +49,7 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Registry](nodes/registry.md)
 - [GitHub releases](nodes/github-releases.md)
 - [GitHub repository](nodes/github-repository.md)
+- [Sigstore](nodes/sigstore.md)
 
 ## Relationships
 - [System Parts](relationships/system-parts.md)
@@ -88,6 +89,7 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Actions Release](relationships/actions-release.md)
 - [Orchestrator Reads Openbao](relationships/orchestrator-reads-openbao.md)
 - [Build System Applies Rulesets](relationships/build-system-applies-rulesets.md)
+- [Actions Sign Vex](relationships/actions-sign-vex.md)
 
 ## Flows
 - [Move a shutter from the web UI](flows/flow-web-command.md)

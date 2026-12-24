@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/openvex/spec/main/openvex_json_schema.json",
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "set by scripts/image.sh vex",
+  "author": "somfy2mqtt maintainers",
+  "timestamp": "2026-12-24T00:00:00Z",
+  "version": 1,
+  "statements": []
+}

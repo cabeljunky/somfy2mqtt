@@ -5,6 +5,7 @@
 #
 # Another platform than the build machine: rust-lld links (Rust brings musl), and clang compiles the C of a feature such
 # as otel-tls against an Alpine sysroot of that platform, made by apk with the Alpine keys of that platform.
+# cargo auditable puts the crates into the binary, so that the SBOM of the image lists them (ADR-23).
 # Output: /out/somfy2mqtt.
 set -eu
 
@@ -30,7 +31,7 @@ if [ "$target" != "$host" ]; then
 fi
 
 # shellcheck disable=SC2086  # CARGO_FEATURES is a list of features
-cargo build --release --locked --target "$target" ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
+cargo auditable build --release --locked --target "$target" ${CARGO_FEATURES:+--features "$CARGO_FEATURES"}
 mkdir -p /out
 cp "target/$target/release/somfy2mqtt" /out/somfy2mqtt
 echo "OK    somfy2mqtt for $target (built on $host)"

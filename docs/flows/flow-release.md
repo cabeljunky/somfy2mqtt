@@ -48,11 +48,11 @@ _No controls defined._
         <tbody>
         <tr>
             <th>Use Cases</th>
-            <td>UC-15, UC-16, UC-17, UC-20</td>
+            <td>UC-15, UC-16, UC-17, UC-20, UC-21</td>
         </tr>
         <tr>
             <th>Decisions</th>
-            <td>ADR-12, ADR-13, ADR-14, ADR-16, ADR-20, ADR-21, ADR-22</td>
+            <td>ADR-12, ADR-13, ADR-14, ADR-16, ADR-20, ADR-21, ADR-22, ADR-23</td>
         </tr>
         </tbody>
     </table>

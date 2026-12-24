@@ -16,7 +16,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
-cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml "$TMP/repo/"
+cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml vex.json "$TMP/repo/"
 mkdir "$TMP/repo/.github" && cp -R .github/rulesets "$TMP/repo/.github/"
 SHA=$(printf 'b%.0s' {1..64})
 REAL_UNAME=$(command -v uname)
@@ -54,6 +54,15 @@ EOF
 cat > "$TMP/bin/docker" <<'EOF'
 #!/bin/bash
 echo "docker $*" >> "$HOME/calls"
+# buildx inspect: no builder yet; buildx build --metadata-file: the digest of what it pushed
+case "$*" in *"buildx inspect"*) exit 1 ;; esac
+while [ $# -gt 0 ]; do [ "$1" != --metadata-file ] || echo "{\"containerimage.digest\": \"sha256:$FAKE_SHA\"}" > "$2"; shift; done
+exit 0
+EOF
+cat > "$TMP/bin/cosign" <<'EOF'
+#!/bin/bash
+echo "cosign $*" >> "$HOME/calls"
+while [ $# -gt 0 ]; do [ "$1" != --predicate ] || cp "$2" "$HOME/vex.json"; shift; done
 EOF
 for tool in shellcheck hadolint yamllint; do
   # shellcheck disable=SC2016  # expanded by the fake
@@ -134,21 +143,44 @@ called "the packages in the image build come from the mirrors of .env" \
 # shellcheck disable=SC2016  # the text of the file
 if grep -qF 'image: ${IMAGE_REPOSITORY:-somfy2mqtt}:${IMAGE_TAG:-dev}' compose.yaml; then pass
 else fail "compose.yaml runs the image of your registry"; fi
-rejects "a push without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh push 202612.0
-rejects "a push without a release version" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push latest
-rejects "a version with a dash, the old form" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push 202612-1
-run IMAGE_REPOSITORY=r.test/somfy FAKE_CPU=aarch64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push"
-called "the image of each architecture is pushed with its own tag" "docker push r.test/somfy:202612.0-arm64"
-run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh index 202612.0 >/dev/null || fail "image index"
-called "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7" \
-  "imagetools create --tag r.test/somfy:202612.0 r.test/somfy:202612.0-amd64 r.test/somfy:202612.0-arm64 r.test/somfy:202612.0-armv7"
+# the multi-arch image of a release (ADR-23)
+rejects "a release without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh release
+image=$(run IMAGE_REPOSITORY=r.test/somfy REGISTRY_DOCKER_IO=m.test/docker -- scripts/image.sh release 2>/dev/null | tail -n 1)
+called "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7" \
+  "--platform linux/amd64,linux/arm64,linux/arm/v7 --build-arg REGISTRY_DOCKER_IO=m.test/docker"
+called "a release has an SBOM, by the pinned Syft of BuildKit" "--attest type=sbom,generator=m.test/docker/$(pin SBOM_SCANNER)"
+called "a release has provenance" "--attest type=provenance,mode=min"
+called "the binary has its crates in it, by the pinned cargo auditable" \
+  "--build-arg CARGO_AUDITABLE=$(pin CARGO_AUDITABLE) --build-arg CARGO_AUDITABLE_SHA256_X86_64=$(pin CARGO_AUDITABLE_SHA256_X86_64)"
+if grep -q '^cargo auditable build ' scripts/image-build.sh; then pass; else fail "the image is built with cargo auditable"; fi
+called "a release is pushed by its digest only, without a tag" "--output type=image,name=r.test/somfy,push-by-digest=true,name-canonical=true,push=true"
+called "a release is built by the pinned BuildKit" "--driver-opt image=m.test/docker/$(pin BUILDKIT)"
+equal "a release gives the digest of the image" "r.test/somfy@sha256:$SHA" "$image"
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh pull "sha256:$SHA" armv7 >/dev/null || fail "image pull"
+called "the test of a release pulls one platform of exactly that image" "docker pull --platform linux/arm/v7 r.test/somfy@sha256:$SHA"
+called "and tests it as somfy2mqtt:dev" "docker tag r.test/somfy@sha256:$SHA somfy2mqtt:dev"
+rejects "a tag without a release version" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag latest "sha256:$SHA"
+rejects "a version with a dash, the old form" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612-1 "sha256:$SHA"
+rejects "a tag without a digest" "is not a digest" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 latest
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 "r.test/somfy@sha256:$SHA" >/dev/null || fail "image tag"
+called "the tested image gets the version as its one tag" "crane tag r.test/somfy@sha256:$SHA 202612.0"
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh vex "sha256:$SHA" >/dev/null || fail "vex without statements"
+not_called "no VEX while vex.json has no statements" "cosign"
+cp vex.json "$TMP/repo/vex.json"
+jq '.statements = [{"vulnerability": {"name": "CVE-2026-0001"}, "status": "not_affected", "justification": "vulnerable_code_not_in_execute_path"}]' \
+  vex.json > "$TMP/repo/vex.json"
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh vex "sha256:$SHA" >/dev/null || fail "vex"
+called "the VEX is a signed OpenVEX attestation of the image, by its digest" "cosign attest --yes --type openvex --predicate"
+called "of exactly the image of the release" "r.test/somfy@sha256:$SHA"
+equal "the VEX names the image as the product of every statement" "pkg:oci/somfy@sha256%3A$SHA?repository_url=r.test/somfy" \
+  "$(jq -r '.statements[0].products[0]["@id"]' "$TMP/vex.json")"
+equal "the VEX has only the fields of OpenVEX" "@context @id author statements timestamp version" \
+  "$(jq -r 'keys | join(" ")' "$TMP/vex.json")"
 run FAKE_CPU=x86_64 -- scripts/image.sh build somfy2mqtt:dev armv7 >/dev/null || fail "image build for armv7"
 called "the image of a Pi 2 is built for linux/arm/v7, also on another machine" "build --file Containerfile --platform linux/arm/v7"
 run FAKE_CPU=aarch64 -- scripts/image.sh build >/dev/null || fail "image build for this machine"
 called "without an arch, the image of this machine" "--platform linux/arm64"
 rejects "an image for a platform that is not there" "no image for 'riscv64'" -- scripts/image.sh build somfy2mqtt:dev riscv64
-run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push 202612.0 armv7 >/dev/null || fail "image push armv7"
-called "the image of a Pi 2 is pushed with its own tag" "docker push r.test/somfy:202612.0-armv7"
 
 # --- versions ----------------------------------------------------------------------------------------
 run -- scripts/validate.sh versions >/dev/null || fail "the pins of the repository agree"
@@ -200,6 +232,9 @@ required=$(jq -r '.rules[] | select(.type == "required_status_checks") | .parame
   .github/rulesets/protect-main.json | sort | xargs)
 always=$( { yq -r '.jobs | keys | .[]' .github/workflows/validate.yml; echo checks; echo names; } | sort | xargs)
 equal "the ruleset of main requires the checks of every pull request" "$always" "$required"
+# a binary of task build that the matrix does not build is not in the release
+equal "the build makes every binary of task build, each in a job of its own" "$(bash -c '. scripts/lib.sh; target_names' | xargs)" \
+  "$(yq -r '.jobs.binaries.strategy.matrix.target | join(" ")' .github/workflows/build.yml)"
 jobs=$(yq -r '.jobs | keys | .[] | select(. != "checks")' .github/workflows/build.yml | sort | xargs)
 equal "the job checks waits for every other job of the build" "$jobs" "$(yq -r '.jobs.checks.needs[]' .github/workflows/build.yml | sort | xargs)"
 # scripts/rulesets.sh (ADR-22): the ruleset of the same name is updated, a new one created, others are left alone
@@ -213,15 +248,18 @@ called "rulesets.sh for the repository that is given" "gh api repos/other/repo/r
 # --- release and publish (ADR-21) -----------------------------------------------------------------
 # only publish.yml pushes an image: on a published release, and called by the build after the release of a merge
 equal "only the publish workflow pushes an image" "publish.yml" \
-  "$(grep -l 'scripts/image.sh \(push\|index\)' .github/workflows/*.yml | xargs -n 1 basename | xargs)"
+  "$(grep -l 'scripts/image.sh \(release\|tag\)' .github/workflows/*.yml | xargs -n 1 basename | xargs)"
 equal "a published GitHub release publishes the images" "published" "$(yq -r '.on.release.types | join(" ")' .github/workflows/publish.yml)"
 equal "the release of a merge publishes the images, after the release" "./.github/workflows/publish.yml release" \
   "$(yq -r '.jobs.publish | .uses + " " + ([.needs[] | select(. == "release")] | join(" "))' .github/workflows/build.yml)"
 # shellcheck disable=SC2016  # an expression of GitHub Actions, not of the shell
-equal "the images of a release are built from its tag" "2" \
+equal "the images of a release are built from its tag" "3" \
   "$(grep -cF 'ref: refs/tags/${{ inputs.version || github.event.release.tag_name }}' .github/workflows/publish.yml)"
-equal "every image of a release is tested before it is published" "amd64 arm64 armv7 tests/container.sh" \
-  "$(yq -r '.jobs.image | ([.strategy.matrix.include[].arch] | join(" ")) + " " + (.steps[] | select(.name == "Test it") | .run)' .github/workflows/publish.yml)"
+equal "every platform of the image of a release is tested before it gets its tag" "amd64 arm64 armv7 tests/container.sh test" \
+  "$(yq -r '(.jobs.test | ([.strategy.matrix.include[].arch] | join(" ")) + " " + (.steps[] | select(.name == "Test it") | .run))
+    + " " + ([.jobs.tag.needs[] | select(. == "test")] | join(" "))' .github/workflows/publish.yml)"
+equal "the VEX is signed by the identity of the workflow" "write write" \
+  "$(yq -r '.jobs.tag.permissions["id-token"]' .github/workflows/publish.yml) $(yq -r '.jobs.publish.permissions["id-token"]' .github/workflows/build.yml)"
 
 while IFS='|' read -r want branch title; do
   if out=$(tests/names.sh "$branch" "$title" 2>&1); then got=ok; else got=no; fi

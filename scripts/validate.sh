@@ -70,13 +70,15 @@ check_schemas() {
 check_versions() {
   local var image digest='@sha256:[0-9a-f]{64}$'
   [[ $(toolchain) =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "rust-toolchain.toml: channel is not a version such as 1.100.1: '$(toolchain)'"
-  for var in BASE_RUST BASE_ALPINE BINFMT; do
+  for var in BASE_RUST BASE_ALPINE BINFMT BUILDKIT SBOM_SCANNER; do
     image=${!var}
     [[ $image =~ ^[a-z0-9/._-]+:[A-Za-z0-9._-]+$digest ]] || die "versions.env: $var is not pinned by digest: '$image'"
   done
   [[ $BASE_RUST == library/rust:"$(toolchain)"-* ]] ||
     die "versions.env: BASE_RUST is not Rust $(toolchain) of rust-toolchain.toml: $BASE_RUST"
-  for var in BASE_RUST BASE_ALPINE; do
+  [[ $CARGO_AUDITABLE_SHA256_X86_64$CARGO_AUDITABLE_SHA256_AARCH64 =~ ^[0-9a-f]{128}$ ]] ||
+    die "versions.env: CARGO_AUDITABLE has no checksums"
+  for var in BASE_RUST BASE_ALPINE CARGO_AUDITABLE CARGO_AUDITABLE_SHA256_X86_64 CARGO_AUDITABLE_SHA256_AARCH64; do
     [ "$(arg_default Containerfile "$var")" = "${!var}" ] || die "Containerfile: ARG $var is not the one of versions.env (task versions:update)"
   done
   ! grep -vE '^(#|$)' scripts/tools.txt | awk '$3 != "pip" && ($6 !~ /^[0-9a-f]{64}$/ || $7 !~ /^[0-9a-f]{64}$/)' | grep . ||

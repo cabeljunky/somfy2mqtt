@@ -267,6 +267,12 @@
       "node-type": "service",
       "name": "GitHub repository",
       "description": "main and the release tags, protected by the rulesets of .github/rulesets."
+    },
+    {
+      "unique-id": "sigstore",
+      "node-type": "service",
+      "name": "Sigstore",
+      "description": "Fulcio signs with the OIDC identity of GitHub Actions; Rekor is the public log of the signatures."
     }
   ],
   "relationships": [
@@ -732,7 +738,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "With IMAGE_REPOSITORY: the images of every GitHub release, built from its tag and tested (publish.yml).",
+      "description": "With IMAGE_REPOSITORY: one multi-arch image per GitHub release, with SBOM and provenance, by digest; then the tag <version> and the VEX.",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
@@ -786,6 +792,21 @@
           },
           "destination": {
             "node": "github-repository"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-sign-vex",
+      "description": "cosign, keyless: a certificate for the VEX of the image, and its entry in Rekor.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "sigstore"
           }
         }
       }
@@ -1202,7 +1223,8 @@
           "UC-15",
           "UC-16",
           "UC-17",
-          "UC-20"
+          "UC-20",
+          "UC-21"
         ],
         "decisions": [
           "ADR-12",
@@ -1211,7 +1233,8 @@
           "ADR-16",
           "ADR-20",
           "ADR-21",
-          "ADR-22"
+          "ADR-22",
+          "ADR-23"
         ]
       },
       "transitions": [
@@ -1248,7 +1271,12 @@
         {
           "relationship-unique-id": "actions-push-image",
           "sequence-number": 7,
-          "description": "The images of the release, from its tag, tested again"
+          "description": "One multi-arch image from the tag, tested on every platform, then its tag"
+        },
+        {
+          "relationship-unique-id": "actions-sign-vex",
+          "sequence-number": 8,
+          "description": "The VEX, signed"
         }
       ]
     }
