@@ -1,7 +1,6 @@
 # somfy2mqtt
 
-Control Somfy RTS shutters from a Raspberry Pi with a 433.42 MHz transmitter: from the web UI, MQTT / Home Assistant, Amazon
-Echo (through Home Assistant), a schedule and the command line. A Rust port of [cabeljunky/somfy2mqtt](https://github.com/cabeljunky/somfy2mqtt)
+Control Somfy RTS shutters from a Raspberry Pi with a 433.42 MHz transmitter: from the web UI, MQTT / Home Assistant, a schedule and the command line. A Rust port of [cabeljunky/somfy2mqtt-old](https://github.com/cabeljunky/somfy2mqtt)
 (Pi-Somfy), and a drop-in replacement for `operateShutters.py`: the same options, the same `operateShutters.conf` (rolling codes
 carry over), the same web UI and REST API, the same MQTT topics and Home Assistant discovery.
 
@@ -111,5 +110,4 @@ compose.yaml          the app, and the devcontainer with .devcontainer/
 
 ## License
 
-GNU General Public License v3, as the original project (see [LICENSE](LICENSE)). Amazon Echo works through Home Assistant
-(ADR-19).
+GNU General Public License v3, as the original project (see [LICENSE](LICENSE)).

@@ -60,7 +60,7 @@ equal "your own volume for the config" "mine 0" \
   "$(of claim Deployment '.spec.template.spec.volumes[] | select(.name == "config") | .persistentVolumeClaim.claimName') $(of claim PersistentVolumeClaim .metadata.name | grep -c config || true)"
 equal "a log without a volume" "{}" "$(of all Deployment '.spec.template.spec.volumes[] | select(.name == "log") | .emptyDir' -o json | tr -d ' \n')"
 
-# --- Echo, GPIO, probes ---------------------------------------------------------------------------------
+# --- GPIO, probes ---------------------------------------------------------------------------------------
 equal "the network of the host only when asked for" "true ClusterFirstWithHostNet null" \
   "$(of all Deployment '.spec.template.spec | (.hostNetwork | tostring) + " " + .dnsPolicy') $(of default Deployment .spec.template.spec.hostNetwork)"
 equal "more options after the -a -m of the image" "-dd 10 20 null" "$(container all '.args | join(" ")') $(container default .args)"

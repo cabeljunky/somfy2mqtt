@@ -2,7 +2,7 @@
   "$schema": "https://calm.finos.org/release/1.0/meta/calm.json",
   "unique-id": "somfy2mqtt-architecture",
   "name": "somfy2mqtt",
-  "description": "Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant (and through it Amazon Echo), a schedule and the command line; and how it is built and released.",
+  "description": "Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant, a schedule and the command line; and how it is built and released.",
   "metadata": {
     "version": "1.0.0",
     "calm-version": "1.0",
@@ -14,7 +14,7 @@
       "unique-id": "resident",
       "node-type": "actor",
       "name": "Resident",
-      "description": "Moves the shutters: in a browser, with Home Assistant, Echo or a remote."
+      "description": "Moves the shutters: in a browser, with Home Assistant or a remote."
     },
     {
       "unique-id": "maintainer",
@@ -153,12 +153,6 @@
       "node-type": "service",
       "name": "MQTT broker",
       "description": "Such as Mosquitto."
-    },
-    {
-      "unique-id": "echo",
-      "node-type": "system",
-      "name": "Amazon Echo",
-      "description": "Switches the shutters by voice, through the Alexa integration of Home Assistant (ADR-19)."
     },
     {
       "unique-id": "otel-collector",
@@ -338,18 +332,6 @@
           "actor": "resident",
           "nodes": [
             "home-assistant"
-          ]
-        }
-      }
-    },
-    {
-      "unique-id": "resident-uses-echo",
-      "description": "Alexa, open the living room.",
-      "relationship-type": {
-        "interacts": {
-          "actor": "resident",
-          "nodes": [
-            "echo"
           ]
         }
       }
@@ -783,21 +765,6 @@
           },
           "destination": {
             "node": "openbao"
-          }
-        }
-      }
-    },
-    {
-      "unique-id": "echo-to-home-assistant",
-      "description": "The Alexa integration of Home Assistant: the covers that MQTT discovery made.",
-      "protocol": "HTTPS",
-      "relationship-type": {
-        "connects": {
-          "source": {
-            "node": "echo"
-          },
-          "destination": {
-            "node": "home-assistant"
           }
         }
       }
