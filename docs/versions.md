@@ -26,6 +26,8 @@ tagged `sha-<commit>`. The workflow `publish` promotes exactly that image to `<v
 (ADR-21, ADR-23, ADR-25). It goes to ghcr.io of the repository, or to the
 `IMAGE_REPOSITORY` of `ENV_FILE` (ADR-24); the chart goes next to it, to `oci://CHART_REPOSITORY`, and runs that image. A
 GitHub release made by hand gets the tested image of its commit the same way. When a build or a test fails, there is no tag and no release.
+Merges in quick succession share one release (ADR-29): GitHub cancels a run that waits when a newer one comes, so the newest
+runs, and its release holds the merges before it; its notes list every pull request since the previous release.
 
 The version is `yyyymm.index`, such as `202612.0`: the year and month (UTC), a dot, and an index that starts at 0 in every
 month (ADR-14).

@@ -240,12 +240,12 @@ every change.
 
 ## UC-16: Get a release of every merge
 
-After a merge to `main` I can download the tested binaries, with a version that says from which month it is. And
-every published GitHub release, also one made by hand, gets the one multi-arch container image for amd64, arm64 and arm/v7
+After a merge to `main` I can download the tested binaries, with a version that says from which month it is: from its own
+release or, after quick merges, from the next one, which holds it (ADR-29). And every published GitHub release, also one made by hand, gets the one multi-arch container image for amd64, arm64 and arm/v7
 that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
 ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25, ADR-29.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
@@ -276,6 +276,8 @@ How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-
 - `tests/unit.sh`: "a published GitHub release publishes the images"
 - `tests/unit.sh`: "the release of a merge publishes the images, after the release"
 - `tests/unit.sh`: "the release of a merge promotes the digest that was tested"
+- `tests/unit.sh`: "a running build of main is never cancelled, so the newest merge gets a release"
+- `tests/unit.sh`: "a release lists every pull request since the previous one, at its commit"
 
 Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
