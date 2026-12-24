@@ -356,9 +356,11 @@ How: [Release](versions.md#sbom-provenance-and-vex); statements in `vex.json`. D
 - `tests/unit.sh`: "no VEX while vex.json has no statements"
 - `tests/unit.sh`: "the VEX is a signed OpenVEX attestation of the image, by its digest"
 - `tests/unit.sh`: "of exactly the image of the release"
+- `tests/container-structure-test.yaml`: "the SBOM lists only what is in the image: ca-certificates-bundle and tzdata"
+- `tests/container-structure-test.yaml`: "scanners know the packages are of Alpine"
 - `tests/unit.sh`: "the VEX names the image as the product of every statement"
 - `tests/unit.sh`: "the VEX has only the fields of OpenVEX"
 - `tests/unit.sh`: "the VEX is signed by the identity of the workflow"
 
-Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand
-with a local registry (ADR-23).
+Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand,
+with a build into an OCI archive (ADR-23).

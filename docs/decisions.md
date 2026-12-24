@@ -315,19 +315,25 @@ Status: accepted
   per platform (SPDX, by the pinned Syft of BuildKit, `SBOM_SCANNER`) and provenance (SLSA, `mode=min`: no build arguments),
   as attestations in the image index, and pushes it by digest only. The publish workflow pulls each platform of exactly that
   digest and runs `tests/container.sh` on it; only then `crane tag` gives it `<version>`, the one tag of a release. The
-  binary is built with `cargo auditable` (pinned by checksum), so the SBOM lists the crates that are in it; the stage
-  `rootfs` is scanned too, for the Alpine packages of the CA certificates and the time zones. `vex.json` (OpenVEX) has the
+  binary is built with `cargo auditable` (pinned by checksum), so the SBOM lists the crates that are in it. The SBOM lists
+  only what is in the image: the stage `rootfs` installs `ca-certificates-bundle` and `tzdata` (no dependencies, no
+  scripts) with `apk --root` for the platform of the image, and keeps their database `/lib/apk/db/installed` and
+  `/etc/os-release`, so that Syft, and a scanner such as Trivy, find these two packages and nothing else. No stage is scanned
+  apart. `vex.json` (OpenVEX) has the
   statements of the maintainers; `scripts/image.sh vex` makes the image the product of each and attaches it with
   `cosign attest --type openvex`, signed keyless with the identity of the workflow (GitHub OIDC, Sigstore).
 - **Other options:** keep a build per architecture and join them (three images that are tested apart from what is tagged);
   keep the tags `<version>-<arch>` as well (Docker, containerd and Kubernetes choose the platform themselves); Syft on
   `Cargo.lock` (it lists crates of every platform and feature, also those not in the binary); the VEX unsigned, with `oras
   attach` (anybody with push rights could change it), or signed without the public log (verifiers have to accept that);
-  `docker scout attestation add` (one more tool and login).
+  `docker scout attestation add` (one more tool and login); scanning the stage `rootfs` (it lists all 18 packages of that
+  Alpine, of the build machine, though only two are in the image); no package database in the image (an SBOM without the
+  CA certificates and time zones).
 - **Result:** a release has one tag; a platform is still reachable by its digest. The signature of the VEX is in the public
   log of Sigstore (Rekor), with the name of the image and of the workflow, also for a private repository. While `vex.json`
-  has no statements there is no VEX: OpenVEX needs at least one. The SBOM of `rootfs` lists all 18 packages of that Alpine
-  stage, though only the files of `ca-certificates` and `tzdata` are in the image: a scanner can report more than there is;
-  a VEX statement says so. An own CA in `certs/ca` is trusted by the BuildKit of a release for the registry and the mirror
-  of docker.io. That the SBOM lists the 127 crates and the Alpine packages, for each platform, was checked by hand with a
-  build into an OCI archive; the push, the tag and the signature only run in GitHub Actions.
+  has no statements there is no VEX: OpenVEX needs at least one. The image has `/lib` now, with only the package database:
+  no libc and no loader (`tests/container-structure-test.yaml`). The own CAs of `certs/ca` are added to the bundle, so the
+  file differs from the package. An own CA is also trusted by the BuildKit of a release for the registry and the mirror of
+  docker.io. That the SBOM of each platform lists its 127 or 128 crates and exactly the two Alpine packages, of that
+  platform, was checked by hand with a build into an OCI archive; the push, the tag and the signature only run in GitHub
+  Actions.

@@ -33,7 +33,8 @@ month (ADR-14).
 ### SBOM, provenance and VEX
 
 The image of a release is one multi-arch image, `IMAGE_REPOSITORY:<version>`, for amd64, arm64 and arm/v7 (ADR-23). Every
-platform has an SBOM (SPDX: the crates of the binary and the Alpine packages of the CA certificates and time zones) and
+platform has an SBOM (SPDX) of only what is in the image: the crates of the binary and the two Alpine packages
+`ca-certificates-bundle` and `tzdata`; and
 provenance (SLSA), as attestations in the image. The VEX of `vex.json` is attached with cosign, signed by the publish workflow:
 
 ```sh

@@ -12,7 +12,7 @@
 # the binary, CA certificates, time zones and a user database; no shell, package manager, libc or compiler. It runs as
 # nonroot (65532:65532), as the Docker Hardened Images do. Health check and entrypoint use the binary itself.
 # A release is one multi-arch image (scripts/image.sh release, ADR-23), with an SBOM (the crates of the binary, by cargo
-# auditable, and the Alpine packages of the stage rootfs), provenance, and a signed VEX of vex.json.
+# auditable, and the two Alpine packages of the image), provenance, and a signed VEX of vex.json.
 #
 # Everything the build downloads can come from your own artifact registry (.env, ADR-6):
 #   REGISTRY_DOCKER_IO     the base images
@@ -84,28 +84,36 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     image-build.sh
 
 # ── 2. Root filesystem for the distroless runtime, on the build platform ────
-# Only files, the same on every platform: CA certificates, time zones, the users, and the folders of the app.
+# Only files: CA certificates, time zones, the users, and the folders of the app.
 FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_ALPINE} AS rootfs
-# the SBOM also scans this stage: the Alpine packages of the CA certificates and the time zones
-ARG BUILDKIT_SBOM_SCAN_STAGE=true
 SHELL ["/bin/sh", "-euo", "pipefail", "-c"]
 COPY certs/ca/ /usr/local/share/ca-certificates/
 ARG ALPINE_MIRROR=""
 RUN rm -f /usr/local/share/ca-certificates/README.md \
     && { cat /usr/local/share/ca-certificates/* >> /etc/ssl/certs/ca-certificates.crt 2>/dev/null || true; } \
-    && if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR%/}#g" /etc/apk/repositories; fi \
-    && apk add --no-cache ca-certificates tzdata \
-    && update-ca-certificates 2>/dev/null
+    && if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR%/}#g" /etc/apk/repositories; fi
 
 COPY defaultConfig.conf /tmp/defaultConfig.conf
 WORKDIR /rootfs
+# The Alpine packages of the image, for its platform, and nothing else: ca-certificates-bundle and tzdata, which have no
+# dependencies and no scripts. Their database lib/apk/db/installed stays, so that the SBOM (and a scanner such as Trivy,
+# with etc/os-release) lists exactly what is in the image (ADR-23). The own CAs of certs/ca go into the bundle.
+ARG TARGETARCH
+ARG TARGETVARIANT
+RUN case "$TARGETARCH/$TARGETVARIANT" in amd64/*) arch=x86_64 ;; arm64/*) arch=aarch64 ;; arm/v7) arch=armv7 ;; \
+      *) echo "no image for linux/$TARGETARCH/$TARGETVARIANT"; exit 1 ;; esac \
+    && apk --root /rootfs --arch "$arch" --initdb --keys-dir "/usr/share/apk/keys/$arch" \
+         --repositories-file /etc/apk/repositories --no-cache --no-scripts --quiet add ca-certificates-bundle tzdata \
+    && if [ "$(grep -c '^P:' lib/apk/db/installed)" != 2 ] || ! grep -qx 'P:ca-certificates-bundle' lib/apk/db/installed \
+         || ! grep -qx 'P:tzdata' lib/apk/db/installed; then echo "other packages than wanted:"; grep '^P:' lib/apk/db/installed; exit 1; fi \
+    && rm -rf etc/apk etc/ssl1.1 var/log lib/apk/db/scripts.tar.gz lib/apk/db/triggers \
+    && { cat /usr/local/share/ca-certificates/* >> etc/ssl/certs/ca-certificates.crt 2>/dev/null || true; } \
+    && cp /etc/os-release etc/os-release
 # The users as in the Docker Hardened Images: root, and nonroot (65532) that runs the app. Writable: /tmp, /run/lock
 # (the single-instance lock, /var/lock), the config and the log; the config only for its owner (the MQTT password).
 RUN mkdir -p etc/ssl/certs usr/share home/nonroot tmp run/lock var opt/somfy/config opt/somfy/log \
     && printf 'root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532:nonroot:/home/nonroot:/sbin/nologin\n' > etc/passwd \
     && printf 'root:x:0:\nnonroot:x:65532:\n' > etc/group \
-    && cp /etc/ssl/certs/ca-certificates.crt etc/ssl/certs/ \
-    && cp -R /usr/share/zoneinfo usr/share/ \
     && ln -s ../run/lock var/lock && ln -s ../run var/run \
     && chmod 1777 tmp run/lock \
     && sed 's#^LogLocation = .*#LogLocation = /opt/somfy/log/#' /tmp/defaultConfig.conf > opt/somfy/operateShutters.seed.conf \
