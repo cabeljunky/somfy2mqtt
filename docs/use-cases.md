@@ -144,7 +144,10 @@ Not tested: `https://` endpoints (feature `otel-tls`) against a real collector.
 How: [Building it](building.md). Design: ADR-7, ADR-9.
 
 - `tests/unit.sh`: "task build makes the binaries of both Raspberry Pi OS variants"
-- `tests/unit.sh`: "task build runs in the devcontainer service of compose.yaml"
+- `tests/unit.sh`: "task build runs in the devcontainer service of .devcontainer/compose.yaml"
+- `tests/unit.sh`: "the devcontainer gets the settings of the .env of the repository"
+- `tests/unit.sh`: "an editor gets the .env of the repository too"
+- `tests/unit.sh`: "the compose.yaml of the app has no devcontainer"
 - `tests/unit.sh`: "on Linux the files keep the owner of the caller"
 - `tests/unit.sh`: "the devcontainer builds in target/linux, apart from the builds of the computer"
 - `tests/unit.sh`: "the features of .env are built"

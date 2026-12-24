@@ -97,7 +97,7 @@ Status: accepted
 - **Why:** everybody needs the same tools, on a base with few vulnerabilities, and the Raspberry Pi binaries need linkers that a Mac
   does not have.
 - **Choice:** a hardened Debian image, with the tools of `scripts/tools.txt`, the Rust of `rust-toolchain.toml` and the linkers of both
-  Raspberry Pi OS variants, in `compose.yaml`. `task build` runs in it, also from outside (`scripts/devcontainer.sh`), and so does
+  Raspberry Pi OS variants, in `.devcontainer/compose.yaml`. `task build` runs in it, also from outside (`scripts/devcontainer.sh`), and so does
   GitHub Actions. Its builds are in `target/linux`, apart from those of the computer. It uses the Docker of your computer.
 - **Other options:** `cross` (an image per target, and Docker in Docker); Docker in the container (needs more rights and has its own
   storage).
