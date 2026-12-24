@@ -20,7 +20,7 @@ Every Monday the `versions` workflow opens a pull request with the updates. Depe
 ## Release
 
 Merge to `main`. GitHub Actions builds the binaries and the image, tests them, then tags the commit and makes a GitHub release
-with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.0.tgz` (ADR-13, ADR-16). The image is built
+with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.tgz` (ADR-13, ADR-16). The image is built
 once, by that build: one multi-arch image for amd64, arm64 and arm/v7, pushed by digest, every platform of it tested, then
 tagged `sha-<commit>`. The workflow `publish` promotes exactly that image to `<version>`, with its VEX, and builds nothing
 (ADR-21, ADR-23, ADR-25). It goes to ghcr.io of the repository, or to the
@@ -29,8 +29,10 @@ GitHub release made by hand gets the tested image of its commit the same way. Wh
 Merges in quick succession share one release (ADR-29): GitHub cancels a run that waits when a newer one comes, so the newest
 runs, and its release holds the merges before it; its notes list every pull request since the previous release.
 
-The version is `yyyymm.index`, such as `202612.0`: the year and month (UTC), a dot, and an index that starts at 0 in every
-month (ADR-14).
+The version is `yyyy.m.index`, such as `2026.12.0`: the year, the month (UTC) without a leading zero (`2027.1.0`), and an
+index that starts at 0 in every month (ADR-30). It is a SemVer version, so Cargo, Helm and the container tags take it as it
+is: the chart of a release has the same version, and so has the crate: `scripts/cargo-version.sh` puts it in `Cargo.toml`
+and `Cargo.lock` before the build of a merge, so the binaries and the image say it (ADR-31). In Git it is `0.0.0`. The releases before it are `yyyymm.index`, such as `202612.4`.
 `scripts/version.sh` prints the next one, from the tags that your clone has.
 
 ### SBOM, provenance and VEX

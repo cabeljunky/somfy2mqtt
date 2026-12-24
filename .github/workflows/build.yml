@@ -2,7 +2,7 @@
 # Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
 # request that changes the code, and on every merge to main. A merge builds the image once (ADR-25): one multi-arch image with
 # its SBOM and provenance, pushed to IMAGE_REPOSITORY (by default ghcr.io, ADR-24) by digest, and every platform of exactly
-# that digest is tested. A merge is also a release: a tag yyyymm.index and a GitHub release with the binaries
+# that digest is tested. A merge is also a release: a tag yyyy.m.index and a GitHub release with the binaries
 # (docs/versions.md); the tested image gets the tag sha-<commit>, and the publish workflow promotes it to <version>, with its
 # VEX. Nothing is built again for a release.
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
@@ -78,6 +78,11 @@ jobs:
         run: |
           if [ -z "$USERNAME" ]; then echo "No DHI_USERNAME: the base comes from REGISTRY_DHI_IO"; exit 0; fi
           printf '%s' "$PASSWORD" | docker login dhi.io --username "$USERNAME" --password-stdin
+      - name: The version of the release, for a merge (ADR-31)
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
       - name: Build the binary in the devcontainer
         env:
           TARGET: ${{ matrix.target }}
@@ -147,6 +152,11 @@ jobs:
       - uses: ./.github/actions/tools
         with:
           env-file: ${{ vars.ENV_FILE }}
+      - name: The version of the release, for a merge (ADR-31)
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
       # the build stages run on this runner; nothing runs for the target platforms
       - name: One multi-arch build, with SBOM and provenance, pushed by digest
         id: release

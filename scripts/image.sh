@@ -28,7 +28,7 @@ platform() {
     *) die "no image for '$1': ${ARCHS[*]}" ;; esac
 }
 repository() { [ -n "${IMAGE_REPOSITORY:-}" ] || die "IMAGE_REPOSITORY is empty: set it in .env"; echo "$IMAGE_REPOSITORY"; }
-version() { [[ ${1:-} =~ ^[0-9]{6}\.[0-9]+$ ]] || die "'${1:-}' is not a release version such as 202612.0 (scripts/version.sh)"; echo "$1"; }
+version() { release_version "$@"; }
 
 # BUILD_ARGS: the build arguments of every build, the pinned base images through the mirrors of .env
 BUILD_ARGS=(--build-arg "REGISTRY_DOCKER_IO=$(mirror_of docker.io)"

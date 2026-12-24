@@ -178,9 +178,10 @@ called "the test of a release pulls one platform of exactly that image" "docker 
 called "and tests it as somfy2mqtt:dev" "docker tag r.test/somfy@sha256:$SHA somfy2mqtt:dev"
 rejects "a tag without a release version" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag latest "sha256:$SHA"
 rejects "a version with a dash, the old form" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612-1 "sha256:$SHA"
-rejects "a tag without a digest" "is not a digest" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 latest
-run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 "r.test/somfy@sha256:$SHA" >/dev/null || fail "image tag"
-called "the tested image gets the version as its one tag" "crane tag r.test/somfy@sha256:$SHA 202612.0"
+rejects "a version yyyymm.index, the old form" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 202612.0 "sha256:$SHA"
+rejects "a tag without a digest" "is not a digest" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 2026.12.0 latest
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh tag 2026.12.0 "r.test/somfy@sha256:$SHA" >/dev/null || fail "image tag"
+called "the tested image gets the version as its one tag" "crane tag r.test/somfy@sha256:$SHA 2026.12.0"
 run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh mark cccccccccccccccccccccccccccccccccccccccc "sha256:$SHA" >/dev/null || fail "image mark"
 called "a tested image gets the tag of its commit" "crane tag r.test/somfy@sha256:$SHA sha-cccccccccccccccccccccccccccccccccccccccc"
 rejects "a mark without a full commit" "is not a commit id" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh mark main "sha256:$SHA"
@@ -316,13 +317,35 @@ NAMES
 # version.sh reads the tags, so it gets a repository of its own
 git -C "$TMP/repo" init -q
 git -C "$TMP/repo" -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -q --allow-empty -m test
-for tag in 202612.0 202612.9 202612.10 v1.0.0 202612-12 202701.x 202701.5-rc 202701.07 202701-3 202702.0; do
+for tag in 2026.12.0 2026.12.9 2026.12.10 v1.0.0 202612.12 2027.1.x 2027.1.5-rc 2027.1.07 2027.01.3 2027.10.4 2027.2.0; do
   git -C "$TMP/repo" -c tag.gpgsign=false tag "$tag"
 done
-equal "the next release is one higher, also after 9" 202612.11 "$(run -- scripts/version.sh 202612)"
-equal "the first release of a month has index 0, other tags do not count" 202701.0 "$(run -- scripts/version.sh 202701)"
-equal "after the release with index 0 comes 1" 202702.1 "$(run -- scripts/version.sh 202702)"
-rejects "a month that does not exist" "" -- scripts/version.sh 202613
+equal "the next release is one higher, also after 9, and the old form yyyymm.index does not count" 2026.12.11 \
+  "$(run -- scripts/version.sh 2026.12)"
+equal "the first release of a month has index 0, other tags do not count" 2027.1.0 "$(run -- scripts/version.sh 2027.1)"
+equal "after the release with index 0 comes 1" 2027.2.1 "$(run -- scripts/version.sh 2027.2)"
+rejects "a month that does not exist" "" -- scripts/version.sh 2026.13
+# cargo-version.sh changes the Cargo.toml and Cargo.lock of the copy
+cp Cargo.toml Cargo.lock "$TMP/repo/"
+equal "the crate in Git has the placeholder version 0.0.0, no release" "0.0.0 0.0.0" \
+  "$(sed -n '3s/^version = "\(.*\)"$/\1/p' Cargo.toml) $(grep -A1 -x 'name = "somfy2mqtt"' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"
+run -- scripts/cargo-version.sh 2026.12.3 >/dev/null || fail "cargo-version.sh"
+equal "a release gives the crate its version, in Cargo.toml and Cargo.lock" "2026.12.3 2026.12.3" \
+  "$(sed -n '3s/^version = "\(.*\)"$/\1/p' "$TMP/repo/Cargo.toml") $(grep -A1 -x 'name = "somfy2mqtt"' "$TMP/repo/Cargo.lock" | sed -n 's/^version = "\(.*\)"$/\1/p')"
+equal "only the version of the crate changes, not that of a dependency" "2 2" \
+  "$(diff Cargo.toml "$TMP/repo/Cargo.toml" | grep -c '^[<>]') $(diff Cargo.lock "$TMP/repo/Cargo.lock" | grep -c '^[<>]')"
+rejects "the crate gets no version that is no release version" "is not a release version" -- scripts/cargo-version.sh 202612.3
+# for a merge only, and before the build: binaries, then image-build
+# shellcheck disable=SC2016  # the literal text of the workflow
+equal "a merge builds the binaries and the image with the version of its release" "true true" \
+  "$(yq -r '[.jobs.binaries, .jobs["image-build"]] | map(.steps | to_entries
+     | ([.[] | select(.value.run == "scripts/cargo-version.sh \"$VERSION\"" and .value.if == "github.event_name == '\''push'\''")][0].key) as $v
+     | ([.[] | select(.value.name // "" | test("^(Build the binary|One multi-arch build)"))][0].key) as $b
+     | (($v != null) and ($b != null) and ($v < $b))) | join(" ")' .github/workflows/build.yml)"
+rejects "a month with a leading zero, which is no SemVer" "" -- scripts/version.sh 2027.01
+semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+if [[ $(run -- scripts/version.sh) =~ $semver ]]; then pass
+else fail "the version of this month is a SemVer version, for Cargo and Helm" "$(run -- scripts/version.sh)"; fi
 
 # --- use cases ---------------------------------------------------------------------------------------
 # docs/use-cases.md: every use case names a test and a decision, and those exist

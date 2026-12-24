@@ -5,6 +5,7 @@
   "conditions": {
     "ref_name": {
       "include": [
+        "refs/tags/[0-9][0-9][0-9][0-9].*",
         "refs/tags/[0-9][0-9][0-9][0-9][0-9][0-9].*",
         "refs/tags/v*"
       ],

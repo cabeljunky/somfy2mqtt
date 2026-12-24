@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://json.schemastore.org/chart.json
-# The version in Git is a placeholder: a release packages it as <yyyymm.index>.0, with that release as appVersion
+# The version in Git is a placeholder: a release packages it as <yyyy.m.index>, also its appVersion
 # (scripts/chart.sh package, ADR-16).
 apiVersion: v2
 name: somfy2mqtt

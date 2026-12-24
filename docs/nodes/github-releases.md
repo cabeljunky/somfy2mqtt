@@ -22,7 +22,7 @@ title: "GitHub releases"
         </tr>
         <tr>
             <th>Description</th>
-            <td>A release yyyymm.index with the binaries, per merge, and the Helm chart.</td>
+            <td>A release yyyy.m.index (SemVer) with the binaries, per merge, and the Helm chart.</td>
         </tr>
         <tr>
             <th>Node Type</th>

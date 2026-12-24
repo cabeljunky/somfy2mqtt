@@ -25,12 +25,12 @@
 ## Kubernetes
 
 The chart `charts/somfy2mqtt` (ADR-16) runs one pod on the Pi with the transmitter. Every release has it, for the image of that
-release: in the GitHub release (`somfy2mqtt-<version>.0.tgz`) and in `oci://CHART_REPOSITORY`.
+release: in the GitHub release (`somfy2mqtt-<version>.tgz`) and in `oci://CHART_REPOSITORY`.
 
 ```sh
 kubectl label node <pi> somfy2mqtt/rf=true
 kubectl create secret generic somfy2mqtt-config --from-file=operateShutters.conf     # optional: your config, with the password
-helm install somfy2mqtt oci://ghcr.io/<owner>/charts/somfy2mqtt --version 202612.0.0 \
+helm install somfy2mqtt oci://ghcr.io/<owner>/charts/somfy2mqtt --version 2026.12.0 \
   --set config.existingSecret=somfy2mqtt-config --set timezone=Europe/Amsterdam
 helm install somfy2mqtt charts/somfy2mqtt --set image.registry=artifact.example.com/docker   # from this repository
 ```

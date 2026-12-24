@@ -150,7 +150,7 @@ Status: accepted; the form of the version is replaced by ADR-14, the publishing 
 
 ## ADR-14: The version is yyyymm.index, and the index starts at 0
 
-Status: accepted
+Status: accepted; the form `yyyymm.index` is replaced by ADR-30
 
 - **Why:** asked for by the maintainer: a dot between the month and the index, in place of the dash of ADR-13, and the first release
   of a month has index 0.
@@ -179,7 +179,7 @@ Status: accepted
 
 ## ADR-16: Kubernetes through a Helm chart, released with the app
 
-Status: accepted
+Status: accepted; the chart version `<version>.0` is replaced by ADR-30
 
 - **Why:** asked for by the maintainer: run it on Kubernetes with Helm. The plain manifest in `deploy/kubernetes` had to be copied
   and edited for every registry, node and config.
@@ -452,4 +452,40 @@ Status: accepted
 - **Result:** not every merge has its own version: the version of a merge is that of the first release that holds it. A
   cancelled run shows as cancelled on its commit; that is no failure. The check `checks` of that run is cancelled too, which
   is fine: `main` only takes reviewed pull requests that passed their checks.
+
+## ADR-30: The version is yyyy.m.index, a SemVer version
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: `yyyymm.index` (ADR-14) is no SemVer version, which Cargo and Helm need. The chart
+  had to be `<version>.0`, and `Cargo.toml` could not have the version of a release.
+- **Choice:** `scripts/version.sh` gives `yyyy.m.index`: `2026.12.0`, then `2026.12.1`, and `2027.1.0` in January. The month
+  has no leading zero, because SemVer allows none (`2027.01.0` is refused by Cargo and Helm); the index starts at 0 in every
+  month (UTC). The same version is the tag, the GitHub release, the container tag and the chart version, also its
+  `appVersion`. The ruleset protects the tags `yyyy.*` and still the old `yyyymm.*`. The rest of ADR-13 and ADR-14 stays.
+- **Other options:** a leading zero, `yyyy.mm.index` (no SemVer, so not for Cargo or Helm); keep `yyyymm.index` with `.0`
+  for the chart (two versions for one release); `yyyy.mm.dd-index` or a date in the build metadata (`+...` is ignored when
+  versions are compared).
+- **Result:** the versions of `yyyymm.index` do not count for the next index. Compared as SemVer, an old version such as
+  `202612.4` is higher than every new one (major 202612 against 2026): `--latest` of the GitHub release names the newest
+  one, but a tool that takes the highest SemVer, such as `helm install` without `--version`, picks the old chart until the
+  old releases are deleted. The crate gets the version of the release by ADR-31.
+
+## ADR-31: The crate has the version of its release
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: `Cargo.toml` said `0.1.0`, so the binaries and the image told OpenTelemetry
+  (`service.version`) and Home Assistant (`origin.sw_version`) a version that no release had.
+- **Choice:** in Git the version of the crate is the placeholder `0.0.0`, like the chart (ADR-16). For a merge, the jobs
+  `binaries` and `image-build` run `scripts/cargo-version.sh <version>` before the build: it puts the version of the release
+  (ADR-30), which the job `plan` chose, into `Cargo.toml` and `Cargo.lock`, so `--locked` still holds. The log says the
+  version at the start.
+- **Other options:** commit the version to `Cargo.toml` with every release (a commit by GitHub Actions on the protected
+  `main` after every merge); an environment variable read by `option_env!` (a second version next to that of Cargo);
+  `cargo set-version` of cargo-edit (another tool to pin, for two lines).
+- **Result:** a build of a pull request or by hand says `0.0.0`: it is no release. The binaries of a merge are built before
+  its tag exists, with the version that the tag then gets; the runs of `main` do not overlap (one concurrency group), so two
+  releases cannot be built with one version.
+
 

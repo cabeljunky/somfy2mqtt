@@ -37,6 +37,7 @@ health=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
 case $health in healthy|starting) health=ok ;; esac
 check "Docker sees it as healthy or starting" ok "$health"
 # stdout only: the log lines, in the format of the log file (ADR-26)
+check "the log says the version of the binary" yes "$(grep -q 'somfy2mqtt [0-9][0-9.]* starting' < <(docker logs "$NAME" 2>/dev/null) && echo yes || echo no)"
 check "the log goes to the console" yes "$(grep -q ' : \[INFO\] (' < <(docker logs "$NAME" 2>/dev/null) && echo yes || echo no)"
 # SIGHUP reloads it (ADR-27): it starts again in the same container, still PID 1
 docker kill -s HUP "$NAME" >/dev/null
