@@ -150,7 +150,7 @@ Status: accepted; the form of the version is replaced by ADR-14, the publishing 
 
 ## ADR-14: The version is yyyymm.index, and the index starts at 0
 
-Status: accepted
+Status: accepted; the form `yyyymm.index` is replaced by ADR-30
 
 - **Why:** asked for by the maintainer: a dot between the month and the index, in place of the dash of ADR-13, and the first release
   of a month has index 0.
@@ -179,7 +179,7 @@ Status: accepted
 
 ## ADR-16: Kubernetes through a Helm chart, released with the app
 
-Status: accepted
+Status: accepted; the chart version `<version>.0` is replaced by ADR-30
 
 - **Why:** asked for by the maintainer: run it on Kubernetes with Helm. The plain manifest in `deploy/kubernetes` had to be copied
   and edited for every registry, node and config.
@@ -434,3 +434,22 @@ Status: accepted
 - **Result:** entities that Home Assistant already has keep their entity ID and their own names (the `unique_id` stays);
   only a name that was not changed in Home Assistant becomes "Somfy Living Room". New entities get the entity ID of
   `default_entity_id`. The Home Assistant component, which uses the REST API, does not change.
+
+## ADR-30: The version is yyyy.m.index, a SemVer version
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: `yyyymm.index` (ADR-14) is no SemVer version, which Cargo and Helm need. The chart
+  had to be `<version>.0`, and `Cargo.toml` could not have the version of a release.
+- **Choice:** `scripts/version.sh` gives `yyyy.m.index`: `2026.12.0`, then `2026.12.1`, and `2027.1.0` in January. The month
+  has no leading zero, because SemVer allows none (`2027.01.0` is refused by Cargo and Helm); the index starts at 0 in every
+  month (UTC). The same version is the tag, the GitHub release, the container tag and the chart version, also its
+  `appVersion`. The ruleset protects the tags `yyyy.*` and still the old `yyyymm.*`. The rest of ADR-13 and ADR-14 stays.
+- **Other options:** a leading zero, `yyyy.mm.index` (no SemVer, so not for Cargo or Helm); keep `yyyymm.index` with `.0`
+  for the chart (two versions for one release); `yyyy.mm.dd-index` or a date in the build metadata (`+...` is ignored when
+  versions are compared).
+- **Result:** the versions of `yyyymm.index` do not count for the next index. Compared as SemVer, an old version such as
+  `202612.4` is higher than every new one (major 202612 against 2026): `--latest` of the GitHub release names the newest
+  one, but a tool that takes the highest SemVer, such as `helm install` without `--version`, picks the old chart until the
+  old releases are deleted. `Cargo.toml` still has a placeholder: the binaries do not carry the version of the release yet.
+

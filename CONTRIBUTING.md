@@ -42,8 +42,8 @@ Types: `feat` (new), `fix`, `docs`, `test`, `ci`, `build`, `refactor`, `perf`, `
 
 Repository admins may merge their own pull request without a review. On GitHub that also skips the checks, so wait until they pass.
 
-`.github/rulesets/protect-release-tags.json` lets only GitHub Actions make a tag `yyyymm.index`. Nobody can change or move one, or
-an old tag `v*`. Admins can delete a wrong one.
+`.github/rulesets/protect-release-tags.json` lets only GitHub Actions make a tag `yyyy.m.index`. Nobody can change or move one, or
+an old tag `yyyymm.index` or `v*`. Admins can delete a wrong one.
 
 ## Keep in mind
 

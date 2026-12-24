@@ -52,7 +52,7 @@ _No controls defined._
         </tr>
         <tr>
             <th>Decisions</th>
-            <td>ADR-12, ADR-13, ADR-14, ADR-16, ADR-20, ADR-21, ADR-22, ADR-23, ADR-24, ADR-25</td>
+            <td>ADR-12, ADR-13, ADR-14, ADR-16, ADR-20, ADR-21, ADR-22, ADR-23, ADR-24, ADR-25, ADR-30</td>
         </tr>
         </tbody>
     </table>

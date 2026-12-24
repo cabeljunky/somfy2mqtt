@@ -245,11 +245,14 @@ every published GitHub release, also one made by hand, gets the one multi-arch c
 that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
 ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25, ADR-30.
 
-- `tests/unit.sh`: "the next release is one higher, also after 9"
+- `tests/unit.sh`: "the next release is one higher, also after 9, and the old form yyyymm.index does not count"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
 - `tests/unit.sh`: "after the release with index 0 comes 1"
+- `tests/unit.sh`: "a month with a leading zero, which is no SemVer"
+- `tests/unit.sh`: "the version of this month is a SemVer version, for Cargo and Helm"
+- `tests/unit.sh`: "a version yyyymm.index, the old form"
 - `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
 - `tests/unit.sh`: "a release is pushed by its digest only, without a tag"
 - `tests/unit.sh`: "a release gives the digest of the image"
@@ -296,7 +299,7 @@ How: [Running it](running.md#kubernetes). Design: ADR-16, ADR-4.
 - `tests/chart.sh`: "more options after the -a -m of the image"
 - `tests/chart.sh`: "pigpiod only when asked for"
 - `tests/chart.sh`: "the schema refuses an unknown value"
-- `tests/chart.sh`: "the chart of a release has its version"
+- `tests/chart.sh`: "the chart of a release has its version, also as appVersion"
 - `src/main.rs`: "fn a_missing_config_is_created_from_the_seed"
 - `tests/container-structure-test.yaml`: "seed of the configuration, for an empty volume (Kubernetes)"
 

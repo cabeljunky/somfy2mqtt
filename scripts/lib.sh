@@ -109,3 +109,10 @@ host_target() {
 toolchain() { sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml; }
 # arg_default <file> <ARG>: the default of an ARG in a Dockerfile
 arg_default() { sed -nE "s/^ARG $2=(.*)$/\1/p" "$1" | head -n 1; }
+
+# A release version yyyy.m.index (scripts/version.sh, ADR-30): printed when it is one, else it stops.
+release_version() {
+  [[ ${1:-} =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]] ||
+    die "'${1:-}' is not a release version such as 2026.12.0 (scripts/version.sh)"
+  echo "$1"
+}

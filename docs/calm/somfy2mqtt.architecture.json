@@ -260,7 +260,7 @@
       "unique-id": "github-releases",
       "node-type": "service",
       "name": "GitHub releases",
-      "description": "A release yyyymm.index with the binaries, per merge, and the Helm chart."
+      "description": "A release yyyy.m.index (SemVer) with the binaries, per merge, and the Helm chart."
     },
     {
       "unique-id": "github-repository",
@@ -1264,7 +1264,8 @@
           "ADR-22",
           "ADR-23",
           "ADR-24",
-          "ADR-25"
+          "ADR-25",
+          "ADR-30"
         ]
       },
       "transitions": [
@@ -1296,7 +1297,7 @@
         {
           "relationship-unique-id": "actions-release",
           "sequence-number": 6,
-          "description": "Tag yyyymm.index, the binaries and the chart"
+          "description": "Tag yyyy.m.index, the binaries and the chart"
         },
         {
           "relationship-unique-id": "actions-push-image",

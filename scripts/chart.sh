@@ -2,7 +2,7 @@
 # The Helm chart of somfy2mqtt, charts/somfy2mqtt (ADR-16).
 #
 #   scripts/chart.sh lint                    helm lint, also with every option on
-#   scripts/chart.sh package <version> [dir] build/somfy2mqtt-<version>.0.tgz (or in dir), for the image of that release
+#   scripts/chart.sh package <version> [dir] build/somfy2mqtt-<version>.tgz (or in dir), for the image of that release
 #   scripts/chart.sh push <version> [dir]    push that package to oci://CHART_REPOSITORY
 #
 # The package points at IMAGE_REPOSITORY:<version> when IMAGE_REPOSITORY is set (.env): a release installs from your
@@ -13,7 +13,7 @@
 
 CHART=charts/somfy2mqtt
 
-version() { [[ ${1:-} =~ ^[0-9]{6}\.[0-9]+$ ]] || die "'${1:-}' is not a release version such as 202612.0 (scripts/version.sh)"; echo "$1"; }
+version() { release_version "$@"; }
 
 cmd_lint() {
   require helm
@@ -36,9 +36,9 @@ cmd_package() {
   if [ -n "${IMAGE_REPOSITORY:-}" ]; then
     REPO=$IMAGE_REPOSITORY yq -i '.image.repository = strenv(REPO)' "$tmp/somfy2mqtt/values.yaml"
   fi
-  helm package "$tmp/somfy2mqtt" --version "$v.0" --app-version "$v" --destination "$dir" >/dev/null
+  helm package "$tmp/somfy2mqtt" --version "$v" --app-version "$v" --destination "$dir" >/dev/null
   rm -rf "$tmp"
-  ok "chart $dir/somfy2mqtt-$v.0.tgz (image ${IMAGE_REPOSITORY:-somfy2mqtt}:$v)"
+  ok "chart $dir/somfy2mqtt-$v.tgz (image ${IMAGE_REPOSITORY:-somfy2mqtt}:$v)"
 }
 
 cmd_push() {
@@ -47,10 +47,10 @@ cmd_push() {
   repository=${CHART_REPOSITORY:-}
   if [ -z "$repository" ] && [ -n "${IMAGE_REPOSITORY:-}" ]; then repository=${IMAGE_REPOSITORY%/*}/charts; fi
   [ -n "$repository" ] || die "CHART_REPOSITORY and IMAGE_REPOSITORY are empty: set one in .env"
-  [ -f "$dir/somfy2mqtt-$v.0.tgz" ] || die "no $dir/somfy2mqtt-$v.0.tgz: scripts/chart.sh package $v first"
+  [ -f "$dir/somfy2mqtt-$v.tgz" ] || die "no $dir/somfy2mqtt-$v.tgz: scripts/chart.sh package $v first"
   require helm
-  helm push "$dir/somfy2mqtt-$v.0.tgz" "oci://${repository#oci://}"
-  ok "chart oci://${repository#oci://}/somfy2mqtt:$v.0"
+  helm push "$dir/somfy2mqtt-$v.tgz" "oci://${repository#oci://}"
+  ok "chart oci://${repository#oci://}/somfy2mqtt:$v"
 }
 
 cmd=${1:-}; shift || true

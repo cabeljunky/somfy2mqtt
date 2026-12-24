@@ -2,7 +2,7 @@
 # Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
 # request that changes the code, and on every merge to main. A merge builds the image once (ADR-25): one multi-arch image with
 # its SBOM and provenance, pushed to IMAGE_REPOSITORY (by default ghcr.io, ADR-24) by digest, and every platform of exactly
-# that digest is tested. A merge is also a release: a tag yyyymm.index and a GitHub release with the binaries
+# that digest is tested. A merge is also a release: a tag yyyy.m.index and a GitHub release with the binaries
 # (docs/versions.md); the tested image gets the tag sha-<commit>, and the publish workflow promotes it to <version>, with its
 # VEX. Nothing is built again for a release.
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
