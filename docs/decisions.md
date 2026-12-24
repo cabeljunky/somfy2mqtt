@@ -355,3 +355,40 @@ Status: accepted
 - **Result:** the first release makes the packages `somfy2mqtt` and `charts/somfy2mqtt` on ghcr.io. A new package can start
   as private: check its visibility under *Packages* once. Another registry needs `IMAGE_REPOSITORY` in `ENV_FILE`, and
   `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`.
+
+## ADR-26: The log also goes to the console, at a level of the config
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: in a container the log is what the process writes to stdout (`docker logs`,
+  `kubectl logs`). The log was only in the file `<LogLocation>/operateShutters.log`, always at DEBUG.
+- **Choice:** every log line goes to stdout as well, in the format of the file; the file stays (ADR-1: installations and
+  tools read it). `LogConsole = False` in `[General]` turns the console off. `LogLevel` chooses the level, with the names of
+  Python: DEBUG, INFO, WARNING or ERROR (also WARN and CRITICAL); DEBUG when absent, as before. The environment variable
+  `SOMFY_LOG_LEVEL` wins over it, also for the lines before the config is read. Libraries still only log warnings and errors.
+  The unformatted start-up messages stay on stderr.
+- **Other options:** only the console in a container (two ways to run, and the file is gone for the tools); stderr for the
+  log (stdout is what a log collector reads first, and stderr is for the start-up messages); a crate such as `env_logger`
+  (another format than the file, and `RUST_LOG` instead of the config of the Python version).
+- **Result:** the log is written twice; on a Pi with an SD card the console of a service goes to the journal. A bad
+  `LogLevel` is logged and the default used. The level also applies to the OpenTelemetry log export.
+
+## ADR-27: A changed config file reloads the service
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: a change of `operateShutters.conf`, by hand, by a ConfigMap or a Secret of
+  Kubernetes, took a restart by hand.
+- **Choice:** a running service (`-a`, `-d`, `-mqtt`) looks at the file every 5 seconds. A change that the process did not
+  make itself reloads it when the file stayed the same for one more look and loads without an error: the service stops
+  gracefully (the moves settle, every rolling code is saved) and starts again in the same process with the same arguments
+  (`exec`: in a container it stays PID 1, the container does not restart). SIGHUP does the same. The process knows the
+  content that it last read or wrote, so its own writes, such as the rolling code before every frame, never reload it. A
+  change that does not load is logged once and not used: the running service goes on.
+- **Other options:** a reload of each part in place (every part keeps the settings of the start: much code, and half-applied
+  settings); inotify (not for every file system and volume of Kubernetes, and another dependency); the modification time
+  (our own writes change it too); exit and let Docker or Kubernetes restart it (a restart count, a back-off, and nothing
+  restarts it without a supervisor).
+- **Result:** a change takes 5 to 10 seconds, and a reload some seconds of no web UI and no MQTT. A change by someone else
+  that our own write took in (both at once) still reloads, from the merged file. One-shot commands do not watch the file.
+
