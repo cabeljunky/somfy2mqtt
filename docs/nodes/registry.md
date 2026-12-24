@@ -22,7 +22,7 @@ title: "Registry"
         </tr>
         <tr>
             <th>Description</th>
-            <td>IMAGE_REPOSITORY, such as ghcr.io; and the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY).</td>
+            <td>ghcr.io of the repository by default in GitHub Actions, or IMAGE_REPOSITORY; the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY).</td>
         </tr>
         <tr>
             <th>Node Type</th>

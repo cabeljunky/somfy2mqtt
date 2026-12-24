@@ -35,6 +35,6 @@ task test:container               # its files, the probes and a graceful stop
 
 ## The devcontainer in an editor
 
-Open the repository in its devcontainer (VS Code: *Reopen in Container*): the same image and settings, from `compose.yaml`. The
+Open the repository in its devcontainer (VS Code: *Reopen in Container*): the same image and settings, from `.devcontainer/compose.yaml`, with the `.env` of the repository. The
 tasks of `Taskfile.yml` are in the Task extension. The web UI of a development run listens on port 8080: set `HTTPPort = 8080` in
 `operateShutters.conf`, as `vscode` cannot use port 80. Without a Pi, set `SOMFY_GPIO=none`.

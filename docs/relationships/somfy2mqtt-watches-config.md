@@ -1,12 +1,12 @@
 ---
 architecture: ../calm/somfy2mqtt.architecture.json
 url-to-local-file-mapping: ../calm/url-mapping.json
-relationship-id: echo-to-home-assistant
-id: "echo-to-home-assistant"
-title: "Echo To Home Assistant"
+relationship-id: somfy2mqtt-watches-config
+id: "somfy2mqtt-watches-config"
+title: "Somfy2mqtt Watches Config"
 ---
 
-# Echo To Home Assistant
+# Somfy2mqtt Watches Config
 
 ## Details
 <div class="table-container">
@@ -14,15 +14,11 @@ title: "Echo To Home Assistant"
         <tbody>
         <tr>
             <th>Unique Id</th>
-            <td>echo-to-home-assistant</td>
+            <td>somfy2mqtt-watches-config</td>
         </tr>
         <tr>
             <th>Description</th>
-            <td>The Alexa integration of Home Assistant: the covers that MQTT discovery made.</td>
-        </tr>
-        <tr>
-            <th>Protocol</th>
-            <td>HTTPS</td>
+            <td>Looks at the file every 5 seconds; a change by someone else that loads reloads the service, its own writes never do (ADR-27).</td>
         </tr>
         </tbody>
     </table>
@@ -30,7 +26,7 @@ title: "Echo To Home Assistant"
 
 ## Related Nodes
 <p align="center">
-  <img src="_diagrams/echo-to-home-assistant-1.svg" alt="Diagram 1" />
+  <img src="_diagrams/somfy2mqtt-watches-config-1.svg" alt="Diagram 1" />
 </p>
 
 ## Controls

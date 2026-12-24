@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+# The devcontainer (ADR-9): devcontainer.json and scripts/devcontainer.sh (task build, task shell) use this file. The paths
+# are relative to this folder. The settings come from the .env of the repository: scripts/devcontainer.sh passes it with
+# --env-file, and for an editor devcontainer.json links .devcontainer/.env to it (initializeCommand).
+name: somfy2mqtt
+services:
+  devcontainer:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+      args:
+        BASE_IMAGE: ${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE:-devcontainers-base:2-debian13-dev}
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-https://github.com}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+        RUSTUP_DIST_SERVER: ${RUSTUP_DIST_SERVER:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        HELM_MIRROR: ${HELM_MIRROR:-}
+    image: somfy2mqtt-devcontainer
+    init: true
+    command: sleep infinity
+    working_dir: /workspaces/somfy2mqtt
+    environment:
+      # the builds of Linux next to those of the computer, in target/linux; the cargo cache there too
+      CARGO_HOME: /workspaces/somfy2mqtt/target/linux/cargo
+      CARGO_TARGET_DIR: /workspaces/somfy2mqtt/target/linux
+      CARGO_FEATURES: ${CARGO_FEATURES:-}
+    ports:
+      # the web UI of a development run: set HTTPPort = 8080 in operateShutters.conf (vscode cannot open port 80)
+      - 127.0.0.1:8080:8080
+    # the Docker of the computer: the group of its socket (scripts/devcontainer.sh sets it on Linux)
+    group_add:
+      - ${DOCKER_GID:-docker}
+    volumes:
+      - ..:/workspaces/somfy2mqtt
+      - /var/run/docker.sock:/var/run/docker.sock
+      - claude:/home/vscode/.claude
+
+volumes:
+  claude:

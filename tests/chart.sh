@@ -60,7 +60,7 @@ equal "your own volume for the config" "mine 0" \
   "$(of claim Deployment '.spec.template.spec.volumes[] | select(.name == "config") | .persistentVolumeClaim.claimName') $(of claim PersistentVolumeClaim .metadata.name | grep -c config || true)"
 equal "a log without a volume" "{}" "$(of all Deployment '.spec.template.spec.volumes[] | select(.name == "log") | .emptyDir' -o json | tr -d ' \n')"
 
-# --- Echo, GPIO, probes ---------------------------------------------------------------------------------
+# --- GPIO, probes ---------------------------------------------------------------------------------------
 equal "the network of the host only when asked for" "true ClusterFirstWithHostNet null" \
   "$(of all Deployment '.spec.template.spec | (.hostNetwork | tostring) + " " + .dnsPolicy') $(of default Deployment .spec.template.spec.hostNetwork)"
 equal "more options after the -a -m of the image" "-dd 10 20 null" "$(container all '.args | join(" ")') $(container default .args)"
@@ -133,13 +133,13 @@ if helm template s "$CHART" --set persistence.config.enabled=false >/dev/null 2>
   fail "the config volume cannot be turned off"; else pass; fi
 
 # --- a release ------------------------------------------------------------------------------------------
-if out=$(IMAGE_REPOSITORY=registry.example.com/me/somfy2mqtt scripts/chart.sh package 202612.0 "$TMP/dist" 2>&1); then pass
+if out=$(IMAGE_REPOSITORY=registry.example.com/me/somfy2mqtt scripts/chart.sh package 2026.12.0 "$TMP/dist" 2>&1); then pass
 else fail "package a release" "$out"; fi
-helm template s "$TMP/dist/somfy2mqtt-202612.0.0.tgz" > "$TMP/release.yaml" 2>/dev/null || true
-equal "a release package points at its image" "registry.example.com/me/somfy2mqtt:202612.0" "$(container release .image)"
-equal "the chart of a release has its version" "202612.0.0 202612.0" \
-  "$(helm show chart "$TMP/dist/somfy2mqtt-202612.0.0.tgz" | yq '.version + " " + .appVersion')"
-if scripts/chart.sh package 202612-1 "$TMP/dist" >/dev/null 2>&1; then fail "a version that is no release version is refused"; else pass; fi
+helm template s "$TMP/dist/somfy2mqtt-2026.12.0.tgz" > "$TMP/release.yaml" 2>/dev/null || true
+equal "a release package points at its image" "registry.example.com/me/somfy2mqtt:2026.12.0" "$(container release .image)"
+equal "the chart of a release has its version, also as appVersion" "2026.12.0 2026.12.0" \
+  "$(helm show chart "$TMP/dist/somfy2mqtt-2026.12.0.tgz" | yq '.version + " " + .appVersion')"
+if scripts/chart.sh package 202612.1 "$TMP/dist" >/dev/null 2>&1; then fail "a version that is no release version is refused"; else pass; fi
 
 mkdir "$TMP/bin"
 cat > "$TMP/bin/helm" <<EOF
@@ -149,8 +149,8 @@ exec $(command -v helm) "\$@"
 EOF
 chmod +x "$TMP/bin/helm"
 PATH=$TMP/bin:$PATH IMAGE_REPOSITORY=registry.example.com/me/somfy2mqtt CHART_REPOSITORY='' \
-  scripts/chart.sh push 202612.0 "$TMP/dist" >/dev/null 2>&1 || true
-equal "the chart goes next to the image, in /charts" "helm push $TMP/dist/somfy2mqtt-202612.0.0.tgz oci://registry.example.com/me/charts" \
+  scripts/chart.sh push 2026.12.0 "$TMP/dist" >/dev/null 2>&1 || true
+equal "the chart goes next to the image, in /charts" "helm push $TMP/dist/somfy2mqtt-2026.12.0.tgz oci://registry.example.com/me/charts" \
   "$(cat "$TMP/calls" 2>/dev/null)"
 
 [ "$failed" = 0 ] || { echo "$failed of $count chart tests failed" >&2; exit 1; }

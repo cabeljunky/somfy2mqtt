@@ -30,7 +30,19 @@ fileExistenceTests:
     uid: 65532
     gid: 65532
   - name: "no libc or loader: the binary is static"
-    path: "/lib"
+    path: "/lib/ld-musl-x86_64.so.1"
+    shouldExist: false
+  - name: "no loader of arm64"
+    path: "/lib/ld-musl-aarch64.so.1"
+    shouldExist: false
+  - name: "no loader of arm/v7"
+    path: "/lib/ld-musl-armhf.so.1"
+    shouldExist: false
+  - name: "the package database of the SBOM: only the Alpine packages in the image"
+    path: "/lib/apk/db/installed"
+    shouldExist: true
+  - name: "no apk configuration"
+    path: "/etc/apk"
     shouldExist: false
   - name: "CA certificates"
     path: "/etc/ssl/certs/ca-certificates.crt"
@@ -79,6 +91,14 @@ fileContentTests:
   - name: "the seed logs to the log volume"
     path: "/opt/somfy/operateShutters.seed.conf"
     expectedContents: ["(?m)^LogLocation = /opt/somfy/log/$"]
+  # exactly two packages: these two, and no third
+  - name: "the SBOM lists only what is in the image: ca-certificates-bundle and tzdata"
+    path: "/lib/apk/db/installed"
+    expectedContents: ["(?m)^P:ca-certificates-bundle$", "(?m)^P:tzdata$"]
+    excludedContents: ["(?ms)^P:.*^P:.*^P:"]
+  - name: "scanners know the packages are of Alpine"
+    path: "/etc/os-release"
+    expectedContents: ["(?m)^ID=alpine$"]
 
 metadataTest:
   user: "65532:65532"

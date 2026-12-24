@@ -93,7 +93,7 @@ nodeSelector:
 tolerations: []
 affinity: {}
 
-# The network of the host, such as for a pigpiod on the node at localhost. Amazon Echo goes through Home Assistant (ADR-19).
+# The network of the host, such as for a pigpiod on the node at localhost.
 hostNetwork: false
 # HTTPPort of operateShutters.conf
 httpPort: 80

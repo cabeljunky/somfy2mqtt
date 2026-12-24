@@ -2,7 +2,7 @@
   "$schema": "https://calm.finos.org/release/1.0/meta/calm.json",
   "unique-id": "somfy2mqtt-architecture",
   "name": "somfy2mqtt",
-  "description": "Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant (and through it Amazon Echo), a schedule and the command line; and how it is built and released.",
+  "description": "Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant, a schedule and the command line; and how it is built and released.",
   "metadata": {
     "version": "1.0.0",
     "calm-version": "1.0",
@@ -14,7 +14,7 @@
       "unique-id": "resident",
       "node-type": "actor",
       "name": "Resident",
-      "description": "Moves the shutters: in a browser, with Home Assistant, Echo or a remote."
+      "description": "Moves the shutters: in a browser, with Home Assistant or a remote."
     },
     {
       "unique-id": "maintainer",
@@ -155,12 +155,6 @@
       "description": "Such as Mosquitto."
     },
     {
-      "unique-id": "echo",
-      "node-type": "system",
-      "name": "Amazon Echo",
-      "description": "Switches the shutters by voice, through the Alexa integration of Home Assistant (ADR-19)."
-    },
-    {
       "unique-id": "otel-collector",
       "node-type": "service",
       "name": "OpenTelemetry Collector",
@@ -251,7 +245,7 @@
       "unique-id": "github-actions",
       "node-type": "service",
       "name": "GitHub Actions",
-      "description": "Checks every pull request, builds and tests, and releases every merge.",
+      "description": "Checks every pull request, builds and tests, releases every merge, and publishes the images of every release.",
       "metadata": {
         "source": ".github/workflows/"
       }
@@ -260,13 +254,25 @@
       "unique-id": "registry",
       "node-type": "service",
       "name": "Registry",
-      "description": "IMAGE_REPOSITORY, such as ghcr.io; and the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY)."
+      "description": "ghcr.io of the repository by default in GitHub Actions, or IMAGE_REPOSITORY; the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY)."
     },
     {
       "unique-id": "github-releases",
       "node-type": "service",
       "name": "GitHub releases",
-      "description": "A release yyyymm.index with the binaries, per merge, and the Helm chart."
+      "description": "A release yyyy.m.index (SemVer) with the binaries, per merge, and the Helm chart."
+    },
+    {
+      "unique-id": "github-repository",
+      "node-type": "service",
+      "name": "GitHub repository",
+      "description": "main and the release tags, protected by the rulesets of .github/rulesets."
+    },
+    {
+      "unique-id": "sigstore",
+      "node-type": "service",
+      "name": "Sigstore",
+      "description": "Fulcio signs with the OIDC identity of GitHub Actions; Rekor is the public log of the signatures."
     }
   ],
   "relationships": [
@@ -338,18 +344,6 @@
           "actor": "resident",
           "nodes": [
             "home-assistant"
-          ]
-        }
-      }
-    },
-    {
-      "unique-id": "resident-uses-echo",
-      "description": "Alexa, open the living room.",
-      "relationship-type": {
-        "interacts": {
-          "actor": "resident",
-          "nodes": [
-            "echo"
           ]
         }
       }
@@ -557,7 +551,7 @@
     },
     {
       "unique-id": "ha-to-broker",
-      "description": "Commands and states, and the discovery.",
+      "description": "Commands and states, the discovery, and its birth message homeassistant/status.",
       "protocol": "TCP",
       "relationship-type": {
         "connects": {
@@ -572,7 +566,7 @@
     },
     {
       "unique-id": "mqtt-client-to-broker",
-      "description": "Subscribes to the commands, publishes the positions, availability and discovery.",
+      "description": "Subscribes to the commands and homeassistant/status, publishes the positions, availability and discovery (ADR-28).",
       "protocol": "TCP",
       "relationship-type": {
         "connects": {
@@ -730,7 +724,7 @@
     },
     {
       "unique-id": "actions-test-image",
-      "description": "Builds the image for amd64 and arm64, and starts it.",
+      "description": "Builds the image for amd64, arm64 and arm/v7, and starts it.",
       "relationship-type": {
         "connects": {
           "source": {
@@ -744,7 +738,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "With IMAGE_REPOSITORY: the image of the release.",
+      "description": "One multi-arch image per merge, with SBOM and provenance, by digest; after all tests sha-<commit>, then the release promotes it to <version> with the VEX. To ghcr.io of the repository, or IMAGE_REPOSITORY.",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
@@ -788,16 +782,59 @@
       }
     },
     {
-      "unique-id": "echo-to-home-assistant",
-      "description": "The Alexa integration of Home Assistant: the covers that MQTT discovery made.",
+      "unique-id": "build-system-applies-rulesets",
+      "description": "task rulesets:apply: the rulesets of .github/rulesets, with gh.",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "echo"
+            "node": "build-system"
           },
           "destination": {
-            "node": "home-assistant"
+            "node": "github-repository"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-sign-vex",
+      "description": "cosign, keyless: a certificate for the VEX of the image, and its entry in Rekor.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "sigstore"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "somfy2mqtt-watches-config",
+      "description": "Looks at the file every 5 seconds; a change by someone else that loads reloads the service, its own writes never do (ADR-27).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "somfy2mqtt"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-reads-log",
+      "description": "Reads the log from the console (stdout); the same lines go to the log file, at LogLevel (ADR-26).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "somfy2mqtt"
           }
         }
       }
@@ -856,14 +893,14 @@
       ]
     },
     "tested-images": {
-      "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+      "description": "GitHub Actions starts the image on amd64, arm64 and arm/v7, checks the probes and stops it, before it is published.",
       "requirements": [
         {
           "requirement-url": "https://somfy2mqtt.invalid/calm/controls/tested-images.requirement.json",
           "config": {
             "control-id": "SM-CTL-004",
             "name": "Started before it is published",
-            "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+            "description": "GitHub Actions starts the image on amd64, arm64 and arm/v7, checks the probes and stops it, before it is published.",
             "test": "tests/container.sh",
             "decision": "ADR-4"
           }
@@ -1214,14 +1251,26 @@
           "UC-15",
           "UC-16",
           "UC-17",
-          "UC-20"
+          "UC-20",
+          "UC-21"
         ],
         "decisions": [
           "ADR-12",
           "ADR-13",
           "ADR-14",
           "ADR-16",
-          "ADR-20"
+          "ADR-20",
+          "ADR-21",
+          "ADR-22",
+          "ADR-23",
+          "ADR-24",
+          "ADR-25",
+          "ADR-26",
+          "ADR-27",
+          "ADR-28",
+          "ADR-29",
+          "ADR-30",
+          "ADR-31"
         ]
       },
       "transitions": [
@@ -1251,14 +1300,19 @@
           "description": "Review, then a squash merge"
         },
         {
-          "relationship-unique-id": "actions-push-image",
+          "relationship-unique-id": "actions-release",
           "sequence-number": 6,
-          "description": "The image and the chart, with IMAGE_REPOSITORY"
+          "description": "Tag yyyy.m.index, the binaries and the chart"
         },
         {
-          "relationship-unique-id": "actions-release",
+          "relationship-unique-id": "actions-push-image",
           "sequence-number": 7,
-          "description": "Tag yyyymm.index, the binaries and the chart"
+          "description": "The tested image of the merge, promoted to <version>; nothing built again"
+        },
+        {
+          "relationship-unique-id": "actions-sign-vex",
+          "sequence-number": 8,
+          "description": "The VEX, signed"
         }
       ]
     }

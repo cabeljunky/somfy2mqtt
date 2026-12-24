@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Publishes the container image of a release by promoting the one that the build of its commit on main made and tested
+# (ADR-25): nothing is built again. The image IMAGE_REPOSITORY@<digest>, by default on ghcr.io (ADR-24), gets the tag
+# <version>, and vex.json as a signed OpenVEX attestation (cosign, keyless). The digest comes from the build, or from the tag
+# sha-<commit> that the build gives an image after all its tests: a commit without it was not built and tested on main.
+# It runs for:
+#   - a published GitHub release, such as one made by hand
+#   - the build workflow, after the release of a merge (a release made with github.token starts no workflow)
+#   - by hand: Actions > publish > Run workflow, with the version, such as to publish an older release again
+name: publish
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      version:
+        description: The version of the release, such as 2026.12.0
+        type: string
+        required: true
+      digest:
+        description: The digest of the tested image; empty means that of the tag sha-<commit>
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version of the release, such as 2026.12.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.version || github.event.release.tag_name }}
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing of the VEX: the identity of this workflow, through Sigstore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.version || github.event.release.tag_name }}
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: The tested image gets the tag of the release, and the VEX
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
+          if [ -z "$repository" ]; then echo "::warning::No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          if [ -z "$DIGEST" ]; then DIGEST=$(scripts/image.sh resolve "$(git rev-parse HEAD)"); fi
+          scripts/image.sh tag "$VERSION" "$DIGEST"
+          scripts/image.sh vex "$DIGEST"

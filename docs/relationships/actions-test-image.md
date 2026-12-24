@@ -18,7 +18,7 @@ title: "Actions Test Image"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Builds the image for amd64 and arm64, and starts it.</td>
+            <td>Builds the image for amd64, arm64 and arm/v7, and starts it.</td>
         </tr>
         </tbody>
     </table>

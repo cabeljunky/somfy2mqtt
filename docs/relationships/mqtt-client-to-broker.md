@@ -18,7 +18,7 @@ title: "Mqtt Client To Broker"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Subscribes to the commands, publishes the positions, availability and discovery.</td>
+            <td>Subscribes to the commands and homeassistant/status, publishes the positions, availability and discovery (ADR-28).</td>
         </tr>
         <tr>
             <th>Protocol</th>

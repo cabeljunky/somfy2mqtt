@@ -1,7 +1,10 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-# Builds the binaries in the devcontainer and the container image for amd64 and arm64, and tests the image: for a pull request
-# that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub release
-# with the binaries (docs/versions.md). The image is only published from main, and only when IMAGE_REPOSITORY is set (docs/ci.md).
+# Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests them: for a pull
+# request that changes the code, and on every merge to main. A merge builds the image once (ADR-25): one multi-arch image with
+# its SBOM and provenance, pushed to IMAGE_REPOSITORY (by default ghcr.io, ADR-24) by digest, and every platform of exactly
+# that digest is tested. A merge is also a release: a tag yyyy.m.index and a GitHub release with the binaries
+# (docs/versions.md); the tested image gets the tag sha-<commit>, and the publish workflow promotes it to <version>, with its
+# VEX. Nothing is built again for a release.
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
 name: build
 
@@ -49,9 +52,15 @@ jobs:
         if: github.event_name == 'push'
         run: echo "version=$(scripts/version.sh)" | tee -a "$GITHUB_OUTPUT"
 
+  # one job per binary of task build (TARGETS in scripts/lib.sh; tests/unit.sh checks that they agree)
   binaries:
     needs: [validate, plan]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-arm64, linux-armv7, linux-amd64, rpi2-armv7, rpi3-arm64, rpi3-armv7, rpi4-arm64, rpi4-armv7, rpi5-arm64, rpi5-armv7]
+    name: binary (${{ matrix.target }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -69,22 +78,28 @@ jobs:
         run: |
           if [ -z "$USERNAME" ]; then echo "No DHI_USERNAME: the base comes from REGISTRY_DHI_IO"; exit 0; fi
           printf '%s' "$PASSWORD" | docker login dhi.io --username "$USERNAME" --password-stdin
-      - name: Build the binaries in the devcontainer
-        run: scripts/devcontainer.sh scripts/build.sh all
-      # Pi 2 (Cortex-A7), 3 (A53), 4 (A72) and 5 (A76), in QEMU: no real Pi
-      - name: Start every binary on the CPU of its Raspberry Pi
+      - name: The version of the release, for a merge (ADR-31)
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
+      - name: Build the binary in the devcontainer
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/devcontainer.sh scripts/build.sh "$TARGET"
+      # Pi 2 (Cortex-A7), 3 (A53), 4 (A72) or 5 (A76), in QEMU: no real Pi
+      - name: Start it on the CPU of its Raspberry Pi
         run: scripts/devcontainer.sh tests/binaries.sh
-      - name: Checksums
-        run: cd build && sha256sum somfy2mqtt-* | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binaries
-          path: build/
+          name: binary-${{ matrix.target }}
+          path: build/somfy2mqtt-${{ matrix.target }}
           if-no-files-found: error
 
+  # a pull request: the image of every platform, built and tested here; nothing is pushed
   image:
     needs: [validate, plan]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' && github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,9 +114,6 @@ jobs:
     name: image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,22 +133,91 @@ jobs:
           docker run --privileged --rm "$binfmt" --install arm
       - name: Test it
         run: tests/container.sh
-      - name: Publish it
+
+  # a merge: the image of the release, built once (ADR-25). Pushed by digest only: it has no tag until it is tested.
+  image-build:
+    needs: [validate, plan]
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: The version of the release, for a merge (ADR-31)
         if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/cargo-version.sh "$VERSION"
+      # the build stages run on this runner; nothing runs for the target platforms
+      - name: One multi-arch build, with SBOM and provenance, pushed by digest
+        id: release
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
+          printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
+          image=$(scripts/image.sh release)
+          echo "digest=${image##*@}" | tee -a "$GITHUB_OUTPUT"
+
+  # every platform of exactly that image, by its digest
+  image-test:
+    needs: image-build
+    if: ${{ !cancelled() && !failure() && needs.image-build.outputs.digest != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          # Raspberry Pi OS 32-bit (Pi 2, 3, 4, 5): started with QEMU
+          - arch: armv7
+            runner: ubuntu-24.04-arm
+    name: image-test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: QEMU for arm/v7
+        if: matrix.arch == 'armv7'
+        run: |
+          binfmt=$(bash -c '. scripts/lib.sh; image_from docker.io "$BINFMT"')
+          docker run --privileged --rm "$binfmt" --install arm
+      - name: The image of this platform, by its digest
+        env:
+          USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+          DIGEST: ${{ needs.image-build.outputs.digest }}
           ARCH: ${{ matrix.arch }}
         run: |
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
           printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh push "$VERSION" "$ARCH"
+          scripts/image.sh pull "$DIGEST" "$ARCH"
+      - name: Test it
+        run: tests/container.sh
 
   release:
-    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
-    needs: [plan, binaries, image]
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && needs.image-build.outputs.digest != '' }}
+    needs: [plan, binaries, image-build, image-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -151,20 +232,25 @@ jobs:
           env-file: ${{ vars.ENV_FILE }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binaries
+          pattern: binary-*
+          merge-multiple: true
           path: release
-      - name: The image for both architectures
+      - name: Every binary of task build, and their checksums
+        run: |
+          for name in $(bash -c '. scripts/lib.sh; target_names'); do
+            [ -f "release/somfy2mqtt-$name" ] || { echo "::error::somfy2mqtt-$name is missing"; exit 1; }
+          done
+          cd release && sha256sum somfy2mqtt-* | tee SHA256SUMS
+      # after all builds and tests: sha-<commit> marks the image as tested, the one that publish promotes (ADR-25)
+      - name: The tested image, tagged sha-<commit>
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
-          ENV_FILE: ${{ vars.ENV_FILE }}
-          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image-build.outputs.digest }}
         run: |
-          if [ -n "$ENV_FILE" ]; then printf '%s\n' "$ENV_FILE" > .env; fi
-          repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          repository=$(bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')
           printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
-          scripts/image.sh index "$VERSION"
+          scripts/image.sh mark "$GITHUB_SHA" "$DIGEST"
       - name: The Helm chart, for the image of this release
         env:
           USERNAME: ${{ secrets.REGISTRY_USERNAME || github.actor }}
@@ -174,7 +260,7 @@ jobs:
           scripts/chart.sh package "$VERSION" release
           eval "$(bash -c '. scripts/lib.sh; printf "image=%q charts=%q\n" "${IMAGE_REPOSITORY:-}" "${CHART_REPOSITORY:-}"')"
           charts=${charts:-${image:+${image%/*}/charts}}
-          if [ -z "$charts" ]; then echo "No CHART_REPOSITORY or IMAGE_REPOSITORY: the chart is only in the GitHub release"; exit 0; fi
+          if [ -z "$charts" ]; then echo "::warning::No CHART_REPOSITORY or IMAGE_REPOSITORY: the chart is only in the GitHub release"; exit 0; fi
           host=${charts#oci://}; host=${host%%/*}
           printf '%s' "$PASSWORD" | helm registry login "$host" --username "$USERNAME" --password-stdin
           scripts/chart.sh push "$VERSION" release
@@ -186,10 +272,25 @@ jobs:
           gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
           --title "$VERSION" --latest --generate-notes
 
+  # The image of the release: the tested one, promoted. A release made with github.token starts no workflow, so on: release
+  # in publish.yml does not run for it: this job calls that workflow itself (ADR-21, ADR-25).
+  publish:
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
+    needs: [plan, image-build, release]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # the keyless signature of the VEX
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      digest: ${{ needs.image-build.outputs.digest }}
+    secrets: inherit
+
   # the one check that the ruleset of main requires for this workflow: a pull request may skip the builds
   checks:
     if: always()
-    needs: [validate, plan, binaries, image, release]
+    needs: [validate, plan, binaries, image, image-build, image-test, release, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

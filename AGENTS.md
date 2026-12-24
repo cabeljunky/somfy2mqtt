@@ -1,7 +1,7 @@
 # AGENTS.md
 
-somfy2mqtt: Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant (and through it Amazon Echo), a schedule and the
-command line. A Rust port of the Python Pi-Somfy. README.md has the layout, docs/ the details.
+somfy2mqtt: Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant, a schedule and the command
+line. A Rust port of the Python Pi-Somfy. README.md has the layout, docs/ the details.
 
 ## Start with the use cases and the decisions
 

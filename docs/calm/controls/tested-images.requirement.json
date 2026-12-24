@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://somfy2mqtt.invalid/calm/controls/tested-images.requirement.json",
   "title": "Started before it is published",
-  "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+  "description": "GitHub Actions starts the image on amd64, arm64 and arm/v7, checks the probes and stops it, before it is published.",
   "type": "object",
   "allOf": [
     {

@@ -18,7 +18,7 @@ title: "Actions Push Image"
         </tr>
         <tr>
             <th>Description</th>
-            <td>With IMAGE_REPOSITORY: the image of the release.</td>
+            <td>One multi-arch image per merge, with SBOM and provenance, by digest; after all tests sha-&lt;commit&gt;, then the release promotes it to &lt;version&gt; with the VEX. To ghcr.io of the repository, or IMAGE_REPOSITORY.</td>
         </tr>
         <tr>
             <th>Protocol</th>

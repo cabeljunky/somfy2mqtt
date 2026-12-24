@@ -1,6 +1,6 @@
 [package]
 name = "somfy2mqtt"
-version = "0.1.0"
+version = "0.0.0"
 edition = "2021"
 description = "Operate Somfy RTS shutters from a Raspberry Pi: CLI, web UI, MQTT (Home Assistant discovery) and physical-remote tracking"
 license = "GPL-3.0-only"
@@ -17,13 +17,13 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
-rand = "0.9"
+rand = "0.10"
 form_urlencoded = "1"
 socket2 = { version = "0.6", features = ["all"] }
-rumqttc = { version = "0.24", default-features = false }
+rumqttc = { version = "0.25", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "sync", "time"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
-tower-http = { version = "0.6", features = ["fs"] }
+tower-http = { version = "0.7", features = ["fs"] }
 libc = "0.2"
 # OpenTelemetry export (feature "otel"): OTLP over HTTP, protobuf or JSON.
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
@@ -42,7 +42,7 @@ otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", 
 otel-tls = ["otel", "dep:reqwest", "reqwest/rustls"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gpiocdev = "0.7"
+gpiocdev = "0.8"
 spidev = "0.7"
 
 [dev-dependencies]

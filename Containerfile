@@ -11,6 +11,8 @@
 # platform: an arm/v7 image builds on any machine, without emulation. The final stage is distroless, made from scratch:
 # the binary, CA certificates, time zones and a user database; no shell, package manager, libc or compiler. It runs as
 # nonroot (65532:65532), as the Docker Hardened Images do. Health check and entrypoint use the binary itself.
+# A release is one multi-arch image (scripts/image.sh release, ADR-23), with an SBOM (the crates of the binary, by cargo
+# auditable, and the two Alpine packages of the image), provenance, and a signed VEX of vex.json.
 #
 # Everything the build downloads can come from your own artifact registry (.env, ADR-6):
 #   REGISTRY_DOCKER_IO     the base images
@@ -19,7 +21,7 @@
 #   RUSTUP_DIST_SERVER     the Rust standard library of the target (rustup)
 # The CA certificates of certs/ca are trusted for those downloads, and by the image (an OTLP collector with a private CA).
 #
-#   task image:build -- [tag] [platform]    scripts/image.sh: with the settings of .env; default: this machine
+#   task image:build -- [tag] [arch]        scripts/image.sh: with the settings of .env; default: this machine
 #   task test:container                     tests/container.sh: structure test, probes, graceful stop
 #   docker buildx build -f Containerfile --platform linux/arm/v7 --build-arg CARGO_FEATURES=otel-tls -t somfy2mqtt .
 #
@@ -49,6 +51,19 @@ RUN rm -f /usr/local/share/ca-certificates/README.md \
 RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR%/}#g" /etc/apk/repositories; fi \
     # clang, lld and cmake: the C of a feature such as otel-tls (aws-lc-sys), for another platform
     && apk add --no-cache clang lld llvm cmake make
+# cargo auditable puts the crates of the binary into the binary, for the SBOM (ADR-23); for the machine that builds
+ARG GITHUB_MIRROR=https://github.com
+ARG CARGO_AUDITABLE=v0.7.8
+ARG CARGO_AUDITABLE_SHA256_X86_64=6de0005fc0d414551da45d679bca258565d521ff8ee51c9da10ceed6b957a033
+ARG CARGO_AUDITABLE_SHA256_AARCH64=3a84e9242f1309e519e7eeb941e08c7857ca62ce663913c222a73481120461a5
+RUN arch=$(uname -m) \
+    && case $arch in x86_64) sum=$CARGO_AUDITABLE_SHA256_X86_64 ;; aarch64) sum=$CARGO_AUDITABLE_SHA256_AARCH64 ;; \
+         *) echo "no cargo auditable for a $arch machine"; exit 1 ;; esac \
+    && name=cargo-auditable-$arch-unknown-linux-musl \
+    && wget -q -O "/tmp/$name.tar.xz" "${GITHUB_MIRROR%/}/rust-secure-code/cargo-auditable/releases/download/$CARGO_AUDITABLE/$name.tar.xz" \
+    && printf '%s  %s\n' "$sum" "/tmp/$name.tar.xz" > /tmp/sha256sum && sha256sum -c /tmp/sha256sum \
+    && tar -xJf "/tmp/$name.tar.xz" -C /usr/local/bin --strip-components=1 "$name/cargo-auditable" \
+    && rm "/tmp/$name.tar.xz" /tmp/sha256sum
 ARG CARGO_REGISTRY_MIRROR=""
 RUN if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
       printf '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nregistry = "%s"\n' "$CARGO_REGISTRY_MIRROR" \
@@ -69,26 +84,36 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     image-build.sh
 
 # ── 2. Root filesystem for the distroless runtime, on the build platform ────
-# Only files, the same on every platform: CA certificates, time zones, the users, and the folders of the app.
+# Only files: CA certificates, time zones, the users, and the folders of the app.
 FROM --platform=$BUILDPLATFORM ${REGISTRY_DOCKER_IO}/${BASE_ALPINE} AS rootfs
 SHELL ["/bin/sh", "-euo", "pipefail", "-c"]
 COPY certs/ca/ /usr/local/share/ca-certificates/
 ARG ALPINE_MIRROR=""
 RUN rm -f /usr/local/share/ca-certificates/README.md \
     && { cat /usr/local/share/ca-certificates/* >> /etc/ssl/certs/ca-certificates.crt 2>/dev/null || true; } \
-    && if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR%/}#g" /etc/apk/repositories; fi \
-    && apk add --no-cache ca-certificates tzdata \
-    && update-ca-certificates 2>/dev/null
+    && if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR%/}#g" /etc/apk/repositories; fi
 
 COPY defaultConfig.conf /tmp/defaultConfig.conf
 WORKDIR /rootfs
+# The Alpine packages of the image, for its platform, and nothing else: ca-certificates-bundle and tzdata, which have no
+# dependencies and no scripts. Their database lib/apk/db/installed stays, so that the SBOM (and a scanner such as Trivy,
+# with etc/os-release) lists exactly what is in the image (ADR-23). The own CAs of certs/ca go into the bundle.
+ARG TARGETARCH
+ARG TARGETVARIANT
+RUN case "$TARGETARCH/$TARGETVARIANT" in amd64/*) arch=x86_64 ;; arm64/*) arch=aarch64 ;; arm/v7) arch=armv7 ;; \
+      *) echo "no image for linux/$TARGETARCH/$TARGETVARIANT"; exit 1 ;; esac \
+    && apk --root /rootfs --arch "$arch" --initdb --keys-dir "/usr/share/apk/keys/$arch" \
+         --repositories-file /etc/apk/repositories --no-cache --no-scripts --quiet add ca-certificates-bundle tzdata \
+    && if [ "$(grep -c '^P:' lib/apk/db/installed)" != 2 ] || ! grep -qx 'P:ca-certificates-bundle' lib/apk/db/installed \
+         || ! grep -qx 'P:tzdata' lib/apk/db/installed; then echo "other packages than wanted:"; grep '^P:' lib/apk/db/installed; exit 1; fi \
+    && rm -rf etc/apk etc/ssl1.1 var/log lib/apk/db/scripts.tar.gz lib/apk/db/triggers \
+    && { cat /usr/local/share/ca-certificates/* >> etc/ssl/certs/ca-certificates.crt 2>/dev/null || true; } \
+    && cp /etc/os-release etc/os-release
 # The users as in the Docker Hardened Images: root, and nonroot (65532) that runs the app. Writable: /tmp, /run/lock
 # (the single-instance lock, /var/lock), the config and the log; the config only for its owner (the MQTT password).
 RUN mkdir -p etc/ssl/certs usr/share home/nonroot tmp run/lock var opt/somfy/config opt/somfy/log \
     && printf 'root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532:nonroot:/home/nonroot:/sbin/nologin\n' > etc/passwd \
     && printf 'root:x:0:\nnonroot:x:65532:\n' > etc/group \
-    && cp /etc/ssl/certs/ca-certificates.crt etc/ssl/certs/ \
-    && cp -R /usr/share/zoneinfo usr/share/ \
     && ln -s ../run/lock var/lock && ln -s ../run var/run \
     && chmod 1777 tmp run/lock \
     && sed 's#^LogLocation = .*#LogLocation = /opt/somfy/log/#' /tmp/defaultConfig.conf > opt/somfy/operateShutters.seed.conf \

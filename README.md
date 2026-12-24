@@ -1,7 +1,6 @@
 # somfy2mqtt
 
-Control Somfy RTS shutters from a Raspberry Pi with a 433.42 MHz transmitter: from the web UI, MQTT / Home Assistant, Amazon
-Echo (through Home Assistant), a schedule and the command line. A Rust port of [cabeljunky/somfy2mqtt](https://github.com/cabeljunky/somfy2mqtt)
+Control Somfy RTS shutters from a Raspberry Pi with a 433.42 MHz transmitter: from the web UI, MQTT / Home Assistant, a schedule and the command line. A Rust port of [cabeljunky/somfy2mqtt-old](https://github.com/cabeljunky/somfy2mqtt)
 (Pi-Somfy), and a drop-in replacement for `operateShutters.py`: the same options, the same `operateShutters.conf` (rolling codes
 carry over), the same web UI and REST API, the same MQTT topics and Home Assistant discovery.
 
@@ -15,7 +14,7 @@ carry over), the same web UI and REST API, the same MQTT topics and Home Assista
 | `somfy2mqtt-rpi5-arm64`, `-rpi5-armv7` | Pi 5, 500, CM5, 64-bit or 32-bit OS | Cortex-A76 |
 | `somfy2mqtt-linux-amd64` | PCs, with GPIO on a Pi (`GPIOHost`) | any x86-64 |
 | container image | amd64, arm64 and arm/v7 (every Pi 2 to 5, 32-bit or 64-bit OS): Alpine, static, distroless, nonroot ([Running it](docs/running.md)) | |
-| `somfy2mqtt-<version>.0.tgz` | the Helm chart for Kubernetes, for that image ([Kubernetes](docs/running.md#kubernetes)) | |
+| `somfy2mqtt-<version>.tgz` | the Helm chart for Kubernetes, for that image ([Kubernetes](docs/running.md#kubernetes)) | |
 
 The `rpi*` files are made for the CPU of that board and may not run on an older one (the `rpi5` ones need ARMv8.2, which a Pi 3
 or 4 does not have); the `linux-*` ones run on every board of their architecture. `uname -m` on the Pi says which OS you have:
@@ -101,7 +100,7 @@ Containerfile         the container image
 charts/somfy2mqtt/    the Helm chart for Kubernetes
 certs/ca/             own CAs that the devcontainer trusts
 tests/                unit tests of the scripts, the chart test, the container test
-compose.yaml          the app, and the devcontainer with .devcontainer/
+compose.yaml          the app; the devcontainer has its own in .devcontainer/
 .github/              GitHub Actions
 ```
 
@@ -111,5 +110,4 @@ compose.yaml          the app, and the devcontainer with .devcontainer/
 
 ## License
 
-GNU General Public License v3, as the original project (see [LICENSE](LICENSE)). Amazon Echo works through Home Assistant
-(ADR-19).
+GNU General Public License v3, as the original project (see [LICENSE](LICENSE)).

@@ -1,12 +1,12 @@
 ---
 architecture: ../calm/somfy2mqtt.architecture.json
 url-to-local-file-mapping: ../calm/url-mapping.json
-relationship-id: resident-uses-echo
-id: "resident-uses-echo"
-title: "Resident Uses Echo"
+relationship-id: orchestrator-reads-log
+id: "orchestrator-reads-log"
+title: "Orchestrator Reads Log"
 ---
 
-# Resident Uses Echo
+# Orchestrator Reads Log
 
 ## Details
 <div class="table-container">
@@ -14,11 +14,11 @@ title: "Resident Uses Echo"
         <tbody>
         <tr>
             <th>Unique Id</th>
-            <td>resident-uses-echo</td>
+            <td>orchestrator-reads-log</td>
         </tr>
         <tr>
             <th>Description</th>
-            <td>Alexa, open the living room.</td>
+            <td>Reads the log from the console (stdout); the same lines go to the log file, at LogLevel (ADR-26).</td>
         </tr>
         </tbody>
     </table>
@@ -26,7 +26,7 @@ title: "Resident Uses Echo"
 
 ## Related Nodes
 <p align="center">
-  <img src="_diagrams/resident-uses-echo-1.svg" alt="Diagram 1" />
+  <img src="_diagrams/orchestrator-reads-log-1.svg" alt="Diagram 1" />
 </p>
 
 ## Controls

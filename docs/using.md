@@ -16,7 +16,8 @@ The config file defaults to `$CONFIG`, then `./operateShutters.conf`; a missing 
 | web UI and REST API (`/cmd/...`) | `-auto` | `HTTPPort`, `Password` |
 | scheduler, sunrise and sunset | `-auto` | the schedule in the web UI, `Latitude`, `Longitude` |
 | MQTT and Home Assistant discovery | `-mqtt` | `[MQTT]` |
-| Amazon Echo | `-mqtt`, and the Alexa integration of Home Assistant | `[MQTT]` (ADR-19; `-echo` is ignored) |
 | physical remotes | `-auto` | `RXGPIO`, a 433.42 MHz receiver |
+
+`-echo` of the Python version is accepted and does nothing (ADR-19).
 
 The Home Assistant custom component of the original project talks to the same `/cmd/...` API and stays in Python (not here).

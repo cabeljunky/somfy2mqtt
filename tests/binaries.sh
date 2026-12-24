@@ -45,8 +45,10 @@ for name in $(target_names); do
     fail "every binary starts on a model of the CPU of its Raspberry Pi: $name (${cmd[*]})" "$(head -5 <<< "$out")"
   fi
 done
-# with all of them built: one for each board
-if [ -f "$dir/somfy2mqtt-rpi5-arm64" ]; then
+# with all of them built (task build -- all; not one job of the matrix in GitHub Actions): one for each board
+all=1
+for name in $(target_names); do [ -f "$dir/somfy2mqtt-$name" ] || all=0; done
+if [ "$all" = 1 ]; then
   got=$(tr ' ' '\n' <<< "$boards" | sed '/^$/d' | sort -u | xargs)
   if [ "$got" = "rpi2 rpi3 rpi4 rpi5" ]; then pass; else fail "a binary for every Raspberry Pi 2, 3, 4 and 5" "      got: $got"; fi
 fi

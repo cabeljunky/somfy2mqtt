@@ -1,12 +1,12 @@
 ---
 architecture: ../calm/somfy2mqtt.architecture.json
 url-to-local-file-mapping: ../calm/url-mapping.json
-node-id: echo
-id: "echo"
-title: "Amazon Echo"
+node-id: sigstore
+id: "sigstore"
+title: "Sigstore"
 ---
 
-# Amazon Echo
+# Sigstore
 
 ## Details
 <div class="table-container">
@@ -14,19 +14,19 @@ title: "Amazon Echo"
         <tbody>
         <tr>
             <th>Unique Id</th>
-            <td>echo</td>
+            <td>sigstore</td>
         </tr>
         <tr>
             <th>Name</th>
-            <td>Amazon Echo</td>
+            <td>Sigstore</td>
         </tr>
         <tr>
             <th>Description</th>
-            <td>Switches the shutters by voice, through the Alexa integration of Home Assistant (ADR-19).</td>
+            <td>Fulcio signs with the OIDC identity of GitHub Actions; Rekor is the public log of the signatures.</td>
         </tr>
         <tr>
             <th>Node Type</th>
-            <td>system</td>
+            <td>service</td>
         </tr>
         </tbody>
     </table>
@@ -37,7 +37,7 @@ title: "Amazon Echo"
 
 ## Related Nodes
 <p align="center">
-  <img src="_diagrams/echo-1.svg" alt="Diagram 1" />
+  <img src="_diagrams/sigstore-1.svg" alt="Diagram 1" />
 </p>
 
 ## Controls

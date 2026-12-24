@@ -24,26 +24,27 @@ Not tested: a real shutter. The position is a model from the travel times; a shu
 
 ## UC-2: Use my shutters in Home Assistant
 
-Home Assistant finds every shutter by MQTT discovery, moves it, and sees its position.
+Home Assistant finds every shutter by MQTT discovery, moves it, and sees its position. The discovery follows the rules of
+the current Home Assistant, and after a restart of Home Assistant it has the shutters and their states again.
 
-How: `-mqtt`, and `[MQTT]` in `operateShutters.conf`. Design: ADR-1.
+How: `-mqtt`, and `[MQTT]` in `operateShutters.conf`. Design: ADR-1, ADR-28.
 
 - `src/mqtt.rs`: "fn discovery_payloads"
+- `src/mqtt.rs`: "fn discovery_follows_home_assistant"
+- `src/mqtt.rs`: "fn home_assistant_birth_announces_again"
 - `src/mqtt.rs`: "fn position_states"
 
 Not tested: a real broker and Home Assistant. The tests check the messages, not the connection.
 
-## UC-3: Ask Amazon Echo to open or close a shutter, through Home Assistant
+## UC-3: A command line of the Python version with `-echo` still starts
 
-Echo switches the shutters through the Alexa integration of Home Assistant, which knows them from MQTT discovery (UC-2).
-somfy2mqtt has no Echo of its own any more; a command line of the Python version with `-echo` still starts.
+somfy2mqtt has no Amazon Echo (ADR-19): voice control is Home Assistant's job (UC-2). An installation that starts with `-echo`
+or `-e` keeps starting; the option does nothing and says so.
 
 How: [Using it](using.md). Design: ADR-19, ADR-1.
 
 - `src/main.rs`: "fn echo_is_accepted_and_ignored"
 - `tests/chart.sh`: "the chart has no Amazon Echo any more"
-
-Not tested: Home Assistant and its Alexa integration.
 
 ## UC-4: Move the shutters on a schedule, also at sunrise and sunset
 
@@ -146,7 +147,10 @@ Not tested: `https://` endpoints (feature `otel-tls`) against a real collector.
 How: [Building it](building.md). Design: ADR-7, ADR-9.
 
 - `tests/unit.sh`: "task build makes the binaries of both Raspberry Pi OS variants"
-- `tests/unit.sh`: "task build runs in the devcontainer service of compose.yaml"
+- `tests/unit.sh`: "task build runs in the devcontainer service of .devcontainer/compose.yaml"
+- `tests/unit.sh`: "the devcontainer gets the settings of the .env of the repository"
+- `tests/unit.sh`: "an editor gets the .env of the repository too"
+- `tests/unit.sh`: "the compose.yaml of the app has no devcontainer"
 - `tests/unit.sh`: "on Linux the files keep the owner of the caller"
 - `tests/unit.sh`: "the devcontainer builds in target/linux, apart from the builds of the computer"
 - `tests/unit.sh`: "the features of .env are built"
@@ -154,9 +158,10 @@ How: [Building it](building.md). Design: ADR-7, ADR-9.
 - `tests/unit.sh`: "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit"
 - `tests/binaries.sh`: "every binary starts on a model of the CPU of its Raspberry Pi"
 - `tests/binaries.sh`: "a binary for every Raspberry Pi 2, 3, 4 and 5"
+- `tests/unit.sh`: "the build makes every binary of task build, each in a job of its own"
 - `tests/unit.sh`: "the binary of a Raspberry Pi 5 is built for its Cortex-A76"
 
-Not tested here: the image of the devcontainer. GitHub Actions builds the binaries in it on every pull request, and starts each
+Not tested here: the image of the devcontainer. GitHub Actions builds the binaries in it on every pull request, one job per binary, and starts each
 one on a QEMU model of the CPU of its Pi (`tests/binaries.sh`); not on a real Pi. QEMU has no 32-bit model of the Cortex-A53, A72
 or A76: the `rpi3/4/5-armv7` ones start on its ARMv8 model `max`.
 
@@ -219,28 +224,71 @@ Not tested: that the model agrees with the code. Who changes the code has to cha
 
 Every change to `main` went through a pull request with a review and all tests, and has a name that says what it is.
 
-How: [Rules of main](../CONTRIBUTING.md#rules-of-main) and [Names](../CONTRIBUTING.md#names). Design: ADR-12.
+How: [Rules of main](../CONTRIBUTING.md#rules-of-main) and [Names](../CONTRIBUTING.md#names); `task rulesets:apply` puts the
+rulesets on GitHub. Design: ADR-12, ADR-22.
 
 - `tests/unit.sh`: "the ruleset of main requires the checks of every pull request"
 - `tests/unit.sh`: "the job checks waits for every other job of the build"
 - `tests/unit.sh`: "names: $want for $branch, $title"
+- `tests/unit.sh`: "rulesets.sh updates the ruleset of main, by its id"
+- `tests/unit.sh`: "rulesets.sh creates the ruleset of the release tags"
+- `tests/unit.sh`: "rulesets.sh leaves a ruleset without a file alone"
+- `tests/unit.sh`: "rulesets.sh for the repository that is given"
 
-Not tested: the rulesets on GitHub itself. They are files here, and somebody has to import them after every change.
+Not tested: the rulesets on GitHub itself, and the API of GitHub: `gh` is a fake. Somebody runs `task rulesets:apply` after
+every change.
 
 ## UC-16: Get a release of every merge
 
-After a merge to `main` I can download the tested binaries, with a version that says from which month it is, and with
-`IMAGE_REPOSITORY` the container image for amd64 and arm64.
+After a merge to `main` I can download the tested binaries, with a version that says from which month it is: from its own
+release or, after quick merges, from the next one, which holds it (ADR-29). And every published GitHub release, also one made by hand, gets the one multi-arch container image for amd64, arm64 and arm/v7
+that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
+ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25, ADR-30, ADR-31.
 
-- `tests/unit.sh`: "the next release is one higher, also after 9"
+- `tests/unit.sh`: "the next release is one higher, also after 9, and the old form yyyymm.index does not count"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
 - `tests/unit.sh`: "after the release with index 0 comes 1"
-- `tests/unit.sh`: "the image of each architecture is pushed with its own tag"
-- `tests/unit.sh`: "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "a month with a leading zero, which is no SemVer"
+- `tests/unit.sh`: "the version of this month is a SemVer version, for Cargo and Helm"
+- `tests/unit.sh`: "a version yyyymm.index, the old form"
+- `tests/unit.sh`: "the crate in Git has the placeholder version 0.0.0, no release"
+- `tests/unit.sh`: "a release gives the crate its version, in Cargo.toml and Cargo.lock"
+- `tests/unit.sh`: "only the version of the crate changes, not that of a dependency"
+- `tests/unit.sh`: "the crate gets no version that is no release version"
+- `tests/unit.sh`: "a merge builds the binaries and the image with the version of its release"
+- `tests/container.sh`: "the log says the version of the binary"
+- `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "a release is pushed by its digest only, without a tag"
+- `tests/unit.sh`: "a release gives the digest of the image"
+- `tests/unit.sh`: "the test of a release pulls one platform of exactly that image"
+- `tests/unit.sh`: "and tests it as somfy2mqtt:dev"
+- `tests/unit.sh`: "the tested image gets the version as its one tag"
+- `tests/unit.sh`: "a tested image gets the tag of its commit"
+- `tests/unit.sh`: "a mark without a full commit"
+- `tests/unit.sh`: "a release finds the tested image of its commit"
+- `tests/unit.sh`: "by the tag of the commit"
+- `tests/unit.sh`: "no release of a commit that main did not build and test"
+- `tests/unit.sh`: "a tag without a release version"
+- `tests/unit.sh`: "a tag without a digest"
+- `tests/unit.sh`: "in GitHub Actions a release goes to ghcr.io of the repository"
+- `tests/unit.sh`: "an IMAGE_REPOSITORY of .env wins"
+- `tests/unit.sh`: "outside GitHub Actions no registry by itself"
+- `tests/unit.sh`: "the image names the repository of its source, so ghcr.io links its package"
+- `tests/unit.sh`: "only the build of a merge builds the image of a release"
+- `tests/unit.sh`: "the image of a merge is built once, and only for a merge"
+- `tests/unit.sh`: "every platform of exactly that image is tested, by its digest"
+- `tests/unit.sh`: "only a release after all tests marks the image as tested"
+- `tests/unit.sh`: "the release marks the tested image with its commit"
+- `tests/unit.sh`: "a release promotes the tested image, and builds nothing"
+- `tests/unit.sh`: "a published GitHub release publishes the images"
+- `tests/unit.sh`: "the release of a merge publishes the images, after the release"
+- `tests/unit.sh`: "the release of a merge promotes the digest that was tested"
+- `tests/unit.sh`: "a running build of main is never cancelled, so the newest merge gets a release"
+- `tests/unit.sh`: "a release lists every pull request since the previous one, at its commit"
 
-Not tested: the steps in GitHub Actions that make the tag and the release. They only run on `main`.
+Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
 ## UC-17: Install it on Kubernetes with Helm
 
@@ -259,7 +307,7 @@ How: [Running it](running.md#kubernetes). Design: ADR-16, ADR-4.
 - `tests/chart.sh`: "more options after the -a -m of the image"
 - `tests/chart.sh`: "pigpiod only when asked for"
 - `tests/chart.sh`: "the schema refuses an unknown value"
-- `tests/chart.sh`: "the chart of a release has its version"
+- `tests/chart.sh`: "the chart of a release has its version, also as appVersion"
 - `src/main.rs`: "fn a_missing_config_is_created_from_the_seed"
 - `tests/container-structure-test.yaml`: "seed of the configuration, for an empty volume (Kubernetes)"
 
@@ -309,9 +357,8 @@ and runs as nonroot, like the Docker Hardened Images. It never sends a rolling c
 
 How: [Running it](running.md#containers-and-kubernetes). Design: ADR-20, ADR-3.
 
-- `tests/unit.sh`: "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
+- `tests/unit.sh`: "one multi-arch image for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7"
 - `tests/unit.sh`: "the image of a Pi 2 is built for linux/arm/v7, also on another machine"
-- `tests/unit.sh`: "the image of a Pi 2 is pushed with its own tag"
 - `tests/container-structure-test.yaml`: "the users of the Docker Hardened Images: root and nonroot"
 - `tests/container-structure-test.yaml`: "the config belongs to nonroot, and only nonroot reads it (the MQTT password)"
 - `tests/container-structure-test.yaml`: "no libc or loader: the binary is static"
@@ -325,3 +372,56 @@ How: [Running it](running.md#containers-and-kubernetes). Design: ADR-20, ADR-3.
 - `tests/chart.sh`: "the network of the host with port 80 needs root"
 
 Not tested: a real Pi, and the GPIO as nonroot. GitHub Actions starts the arm/v7 image with QEMU; arm64 and amd64 natively.
+
+## UC-21: Know what is in the image, and which vulnerabilities do not apply
+
+The published image says what it is made of and how it was built, like the Docker Hardened Images: an SBOM and provenance for
+every platform, and the VEX statements of the maintainers, signed, so that a scanner such as Trivy or Grype can leave out what
+does not apply.
+
+How: [Release](versions.md#sbom-provenance-and-vex); statements in `vex.json`. Design: ADR-23.
+
+- `tests/unit.sh`: "a release has an SBOM, by the pinned Syft of BuildKit"
+- `tests/unit.sh`: "a release has provenance"
+- `tests/unit.sh`: "the binary has its crates in it, by the pinned cargo auditable"
+- `tests/container-structure-test.yaml`: "the SBOM lists only what is in the image: ca-certificates-bundle and tzdata"
+- `tests/container-structure-test.yaml`: "scanners know the packages are of Alpine"
+- `tests/unit.sh`: "a release is built by the pinned BuildKit"
+- `tests/unit.sh`: "no VEX while vex.json has no statements"
+- `tests/unit.sh`: "the VEX is a signed OpenVEX attestation of the image, by its digest"
+- `tests/unit.sh`: "of exactly the image of the release"
+- `tests/unit.sh`: "the VEX names the image as the product of every statement"
+- `tests/unit.sh`: "the VEX has only the fields of OpenVEX"
+- `tests/unit.sh`: "the VEX is signed by the identity of the workflow"
+
+Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand,
+with a build into an OCI archive (ADR-23).
+
+## UC-22: Read the log of the container, at the level you choose, and change the config without a restart
+
+The log is on the console, as is the standard for a container (`docker logs`, `kubectl logs`), and still in the log file.
+`LogLevel` in `[General]` (or `SOMFY_LOG_LEVEL`) makes it less: DEBUG, INFO, WARNING or ERROR. A change of
+`operateShutters.conf` reloads the running service within some seconds; its own writes of the rolling codes never do.
+
+How: `LogLevel = INFO`, `LogConsole = False` in [defaultConfig.conf](../defaultConfig.conf); edit the file, or `kill -HUP`.
+Design: ADR-26, ADR-27.
+
+- `src/logging.rs`: "fn log_lines_go_to_the_console_and_the_file"
+- `src/logging.rs`: "fn log_level_drops_what_is_below_it"
+- `src/logging.rs`: "fn log_levels_have_the_python_names"
+- `src/logging.rs`: "fn without_the_console_no_console_lines"
+- `src/config.rs`: "fn log_level_and_console_settings"
+- `src/config.rs`: "fn own_writes_are_no_change_on_disk"
+- `src/config.rs`: "fn a_change_by_someone_else_is_seen"
+- `src/config.rs`: "fn a_change_by_someone_else_that_our_write_took_in_is_still_seen"
+- `src/reload.rs`: "fn own_writes_never_reload"
+- `src/reload.rs`: "fn a_change_that_stays_and_loads_reloads"
+- `src/reload.rs`: "fn a_change_that_does_not_load_is_not_used"
+- `tests/container.sh`: "the log goes to the console"
+- `tests/container.sh`: "a reload starts it again in the same container"
+- `tests/container.sh`: "after the reload it starts"
+
+Not tested here: the reload by a change of the file in a running container (the image has no shell to edit it; the tests of
+`src/reload.rs` cover the watcher, the container test the reload by SIGHUP); a ConfigMap or Secret of Kubernetes, whose
+update can take a minute to reach the pod.
+

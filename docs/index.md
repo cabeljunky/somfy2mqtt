@@ -35,7 +35,6 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Somfy remotes](nodes/remotes.md)
 - [Home Assistant](nodes/home-assistant.md)
 - [MQTT broker](nodes/mqtt-broker.md)
-- [Amazon Echo](nodes/echo.md)
 - [OpenTelemetry Collector](nodes/otel-collector.md)
 - [OpenBao](nodes/openbao.md)
 - [Docker, or Kubernetes with Helm](nodes/orchestrator.md)
@@ -49,6 +48,8 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [GitHub Actions](nodes/github-actions.md)
 - [Registry](nodes/registry.md)
 - [GitHub releases](nodes/github-releases.md)
+- [GitHub repository](nodes/github-repository.md)
+- [Sigstore](nodes/sigstore.md)
 
 ## Relationships
 - [System Parts](relationships/system-parts.md)
@@ -56,7 +57,6 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Orchestrator Runs Image](relationships/orchestrator-runs-image.md)
 - [Resident Uses Web](relationships/resident-uses-web.md)
 - [Resident Uses Ha](relationships/resident-uses-ha.md)
-- [Resident Uses Echo](relationships/resident-uses-echo.md)
 - [Resident Uses Cli](relationships/resident-uses-cli.md)
 - [Resident Presses Remote](relationships/resident-presses-remote.md)
 - [Maintainer Builds](relationships/maintainer-builds.md)
@@ -88,7 +88,10 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Actions Push Image](relationships/actions-push-image.md)
 - [Actions Release](relationships/actions-release.md)
 - [Orchestrator Reads Openbao](relationships/orchestrator-reads-openbao.md)
-- [Echo To Home Assistant](relationships/echo-to-home-assistant.md)
+- [Build System Applies Rulesets](relationships/build-system-applies-rulesets.md)
+- [Actions Sign Vex](relationships/actions-sign-vex.md)
+- [Somfy2mqtt Watches Config](relationships/somfy2mqtt-watches-config.md)
+- [Orchestrator Reads Log](relationships/orchestrator-reads-log.md)
 
 ## Flows
 - [Move a shutter from the web UI](flows/flow-web-command.md)
