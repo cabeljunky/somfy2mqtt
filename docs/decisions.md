@@ -123,7 +123,7 @@ Status: accepted
 
 ## ADR-12: Rulesets in Git protect main, and a workflow checks the names
 
-Status: accepted
+Status: accepted; the import by hand is replaced by ADR-22
 
 - **Why:** every merge to `main` is a release (ADR-13) that runs in houses. It has to be reviewed and tested, and its name has to
   say what it is.
@@ -138,7 +138,7 @@ Status: accepted
 
 ## ADR-13: Every merge to main is a release, with the version yyyymm-index
 
-Status: accepted; the form of the version is replaced by ADR-14
+Status: accepted; the form of the version is replaced by ADR-14, the publishing of the image by ADR-21
 
 - **Why:** a tag by hand is forgotten, and a release has to come from code that was reviewed and tested (ADR-12).
 - **Choice:** as in all repositories of the platform: GitHub Actions chooses the version `yyyymm-index` (`scripts/version.sh`) and makes
@@ -268,3 +268,37 @@ Status: accepted
   of an older installation belongs to root: `chown -R 65532:65532` it once, or somfy2mqtt does not start. The arm/v7 image is
   tested with QEMU (`BINFMT`), not on a real Pi. This replaces the Debian base, the platforms and root of ADR-3; somfy2mqtt
   without root is a change from the Python version (ADR-1), which needed `sudo`.
+
+## ADR-21: The images are published on a GitHub release, from its tag
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: on a release, build and publish the container images. They were pushed by the build of
+  a merge, before the release existed, and only that build could publish them.
+- **Choice:** a workflow of its own, `publish.yml`, builds the images for amd64, arm64 and arm/v7 from the tag of the release,
+  tests each with `tests/container.sh`, pushes `<version>-<arch>`, then `<version>` for all three. It runs on a published
+  GitHub release, and by hand with a version. A release that GitHub Actions makes with `github.token` starts no workflow, so
+  the build of a merge calls `publish.yml` itself, after its job `release`. Still only with `IMAGE_REPOSITORY`. The rest of
+  ADR-13 stays: a release for every merge, after all builds and tests.
+- **Other options:** keep the push in the build of the merge (no images for a release made by hand, nor again for an older
+  one); make the release with a token of a person or an app, so that `on: release` runs (a secret to keep, for what one job
+  call does); publish the images that the build tested, instead of building them again (an artifact of three images between
+  workflows, and nothing to publish for a release made by hand).
+- **Result:** the images come some minutes after the GitHub release, and a release can exist without its images when their
+  build fails; run `publish` by hand to try again. The image of a merge is built twice: tested before the release, then
+  built, tested and published from the tag. The chart of the release still points at `IMAGE_REPOSITORY:<version>`.
+
+## ADR-22: A script puts the rulesets on GitHub
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: the rulesets of `.github/rulesets` (ADR-12) only work once they are on GitHub, and an
+  import by hand after every change is forgotten.
+- **Choice:** `scripts/rulesets.sh` (`task rulesets:apply`) updates the ruleset of the same name through the API of GitHub, or
+  creates it, with `gh` and the login of an admin. Rulesets on GitHub without a file here are left alone. Somebody runs it;
+  it is not a workflow.
+- **Other options:** a workflow (it needs a token with admin rights on the repository as a secret: whoever can change the
+  workflow could turn off the protection); Terraform or Probot settings (one more tool or app for two files); the import by
+  hand, as before.
+- **Result:** after a change to a ruleset, run `task rulesets:apply` once it is merged. `tests/unit.sh` checks the calls with a
+  fake `gh`, not GitHub itself.

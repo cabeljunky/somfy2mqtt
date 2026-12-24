@@ -17,6 +17,7 @@ equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
 # A copy without the .env of the developer, so the result is the same for everybody
 mkdir "$TMP/repo" "$TMP/bin"
 cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml "$TMP/repo/"
+mkdir "$TMP/repo/.github" && cp -R .github/rulesets "$TMP/repo/.github/"
 SHA=$(printf 'b%.0s' {1..64})
 REAL_UNAME=$(command -v uname)
 
@@ -41,6 +42,14 @@ cat > "$TMP/bin/crane" <<'EOF'
 #!/bin/bash
 echo "crane $*" >> "$HOME/calls"
 [ "$1" != digest ] || echo "sha256:$FAKE_SHA"
+EOF
+cat > "$TMP/bin/gh" <<'EOF'
+#!/bin/bash
+echo "gh $*" >> "$HOME/calls"
+case "$1 $2" in
+  "repo view") echo owner/repo ;;
+  "api repos/owner/repo/rulesets") printf 'protect-main\t42\nsomething-else\t7\n' ;;
+esac
 EOF
 cat > "$TMP/bin/docker" <<'EOF'
 #!/bin/bash
@@ -193,6 +202,27 @@ always=$( { yq -r '.jobs | keys | .[]' .github/workflows/validate.yml; echo chec
 equal "the ruleset of main requires the checks of every pull request" "$always" "$required"
 jobs=$(yq -r '.jobs | keys | .[] | select(. != "checks")' .github/workflows/build.yml | sort | xargs)
 equal "the job checks waits for every other job of the build" "$jobs" "$(yq -r '.jobs.checks.needs[]' .github/workflows/build.yml | sort | xargs)"
+# scripts/rulesets.sh (ADR-22): the ruleset of the same name is updated, a new one created, others are left alone
+run -- scripts/rulesets.sh >/dev/null || fail "rulesets.sh"
+called "rulesets.sh updates the ruleset of main, by its id" "gh api --method PUT repos/owner/repo/rulesets/42 --input .github/rulesets/protect-main.json"
+called "rulesets.sh creates the ruleset of the release tags" "gh api --method POST repos/owner/repo/rulesets --input .github/rulesets/protect-release-tags.json"
+not_called "rulesets.sh leaves a ruleset without a file alone" "rulesets/7"
+run -- scripts/rulesets.sh other/repo >/dev/null || fail "rulesets.sh for another repository"
+called "rulesets.sh for the repository that is given" "gh api repos/other/repo/rulesets"
+
+# --- release and publish (ADR-21) -----------------------------------------------------------------
+# only publish.yml pushes an image: on a published release, and called by the build after the release of a merge
+equal "only the publish workflow pushes an image" "publish.yml" \
+  "$(grep -l 'scripts/image.sh \(push\|index\)' .github/workflows/*.yml | xargs -n 1 basename | xargs)"
+equal "a published GitHub release publishes the images" "published" "$(yq -r '.on.release.types | join(" ")' .github/workflows/publish.yml)"
+equal "the release of a merge publishes the images, after the release" "./.github/workflows/publish.yml release" \
+  "$(yq -r '.jobs.publish | .uses + " " + ([.needs[] | select(. == "release")] | join(" "))' .github/workflows/build.yml)"
+# shellcheck disable=SC2016  # an expression of GitHub Actions, not of the shell
+equal "the images of a release are built from its tag" "2" \
+  "$(grep -cF 'ref: refs/tags/${{ inputs.version || github.event.release.tag_name }}' .github/workflows/publish.yml)"
+equal "every image of a release is tested before it is published" "amd64 arm64 armv7 tests/container.sh" \
+  "$(yq -r '.jobs.image | ([.strategy.matrix.include[].arch] | join(" ")) + " " + (.steps[] | select(.name == "Test it") | .run)' .github/workflows/publish.yml)"
+
 while IFS='|' read -r want branch title; do
   if out=$(tests/names.sh "$branch" "$title" 2>&1); then got=ok; else got=no; fi
   equal "names: $want for $branch, $title" "$want" "$got"

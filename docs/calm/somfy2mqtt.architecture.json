@@ -245,7 +245,7 @@
       "unique-id": "github-actions",
       "node-type": "service",
       "name": "GitHub Actions",
-      "description": "Checks every pull request, builds and tests, and releases every merge.",
+      "description": "Checks every pull request, builds and tests, releases every merge, and publishes the images of every release.",
       "metadata": {
         "source": ".github/workflows/"
       }
@@ -261,6 +261,12 @@
       "node-type": "service",
       "name": "GitHub releases",
       "description": "A release yyyymm.index with the binaries, per merge, and the Helm chart."
+    },
+    {
+      "unique-id": "github-repository",
+      "node-type": "service",
+      "name": "GitHub repository",
+      "description": "main and the release tags, protected by the rulesets of .github/rulesets."
     }
   ],
   "relationships": [
@@ -712,7 +718,7 @@
     },
     {
       "unique-id": "actions-test-image",
-      "description": "Builds the image for amd64 and arm64, and starts it.",
+      "description": "Builds the image for amd64, arm64 and arm/v7, and starts it.",
       "relationship-type": {
         "connects": {
           "source": {
@@ -726,7 +732,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "With IMAGE_REPOSITORY: the image of the release.",
+      "description": "With IMAGE_REPOSITORY: the images of every GitHub release, built from its tag and tested (publish.yml).",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
@@ -765,6 +771,21 @@
           },
           "destination": {
             "node": "openbao"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "build-system-applies-rulesets",
+      "description": "task rulesets:apply: the rulesets of .github/rulesets, with gh.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "build-system"
+          },
+          "destination": {
+            "node": "github-repository"
           }
         }
       }
@@ -823,14 +844,14 @@
       ]
     },
     "tested-images": {
-      "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+      "description": "GitHub Actions starts the image on amd64, arm64 and arm/v7, checks the probes and stops it, before it is published.",
       "requirements": [
         {
           "requirement-url": "https://somfy2mqtt.invalid/calm/controls/tested-images.requirement.json",
           "config": {
             "control-id": "SM-CTL-004",
             "name": "Started before it is published",
-            "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+            "description": "GitHub Actions starts the image on amd64, arm64 and arm/v7, checks the probes and stops it, before it is published.",
             "test": "tests/container.sh",
             "decision": "ADR-4"
           }
@@ -1188,7 +1209,9 @@
           "ADR-13",
           "ADR-14",
           "ADR-16",
-          "ADR-20"
+          "ADR-20",
+          "ADR-21",
+          "ADR-22"
         ]
       },
       "transitions": [
@@ -1218,14 +1241,14 @@
           "description": "Review, then a squash merge"
         },
         {
-          "relationship-unique-id": "actions-push-image",
+          "relationship-unique-id": "actions-release",
           "sequence-number": 6,
-          "description": "The image and the chart, with IMAGE_REPOSITORY"
+          "description": "Tag yyyymm.index, the binaries and the chart"
         },
         {
-          "relationship-unique-id": "actions-release",
+          "relationship-unique-id": "actions-push-image",
           "sequence-number": 7,
-          "description": "Tag yyyymm.index, the binaries and the chart"
+          "description": "The images of the release, from its tag, tested again"
         }
       ]
     }
