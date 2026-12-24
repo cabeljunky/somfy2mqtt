@@ -24,11 +24,14 @@ Not tested: a real shutter. The position is a model from the travel times; a shu
 
 ## UC-2: Use my shutters in Home Assistant
 
-Home Assistant finds every shutter by MQTT discovery, moves it, and sees its position.
+Home Assistant finds every shutter by MQTT discovery, moves it, and sees its position. The discovery follows the rules of
+the current Home Assistant, and after a restart of Home Assistant it has the shutters and their states again.
 
-How: `-mqtt`, and `[MQTT]` in `operateShutters.conf`. Design: ADR-1.
+How: `-mqtt`, and `[MQTT]` in `operateShutters.conf`. Design: ADR-1, ADR-28.
 
 - `src/mqtt.rs`: "fn discovery_payloads"
+- `src/mqtt.rs`: "fn discovery_follows_home_assistant"
+- `src/mqtt.rs`: "fn home_assistant_birth_announces_again"
 - `src/mqtt.rs`: "fn position_states"
 
 Not tested: a real broker and Home Assistant. The tests check the messages, not the connection.

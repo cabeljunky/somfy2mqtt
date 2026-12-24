@@ -551,7 +551,7 @@
     },
     {
       "unique-id": "ha-to-broker",
-      "description": "Commands and states, and the discovery.",
+      "description": "Commands and states, the discovery, and its birth message homeassistant/status.",
       "protocol": "TCP",
       "relationship-type": {
         "connects": {
@@ -566,7 +566,7 @@
     },
     {
       "unique-id": "mqtt-client-to-broker",
-      "description": "Subscribes to the commands, publishes the positions, availability and discovery.",
+      "description": "Subscribes to the commands and homeassistant/status, publishes the positions, availability and discovery (ADR-28).",
       "protocol": "TCP",
       "relationship-type": {
         "connects": {

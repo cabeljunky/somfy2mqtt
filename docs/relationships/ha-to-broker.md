@@ -18,7 +18,7 @@ title: "Ha To Broker"
         </tr>
         <tr>
             <th>Description</th>
-            <td>Commands and states, and the discovery.</td>
+            <td>Commands and states, the discovery, and its birth message homeassistant/status.</td>
         </tr>
         <tr>
             <th>Protocol</th>
