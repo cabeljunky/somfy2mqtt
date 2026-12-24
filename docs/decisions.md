@@ -435,6 +435,24 @@ Status: accepted
   only a name that was not changed in Home Assistant becomes "Somfy Living Room". New entities get the entity ID of
   `default_entity_id`. The Home Assistant component, which uses the REST API, does not change.
 
+## ADR-29: Quick merges share one release
+
+Status: accepted
+
+- **Why:** found when the merges were checked: #9 and #8 were merged within minutes, and the run of #8 was cancelled, so it
+  got no release of its own. GitHub keeps one running and one waiting run per concurrency group: a newer run that waits
+  cancels the run that waited before it.
+- **Choice:** that is how it works. A run of `main` is never cancelled while it runs (`cancel-in-progress` only for pull
+  requests), and the newest waiting run always runs, so the last merge of a burst gets a release. That release tags its
+  commit, which holds every merge before it, and its notes (`--generate-notes`) list every pull request since the previous
+  release. A merge whose run was cancelled is in the next release.
+- **Other options:** a release for every merge: a queue that GitHub concurrency does not offer, so a job that releases each
+  untagged merge in order, or a merge queue (more to keep working, and the releases of one burst would differ only by some
+  commits); `cancel-in-progress` for `main` too (a release could stop halfway, after the tag).
+- **Result:** not every merge has its own version: the version of a merge is that of the first release that holds it. A
+  cancelled run shows as cancelled on its commit; that is no failure. The check `checks` of that run is cancelled too, which
+  is fine: `main` only takes reviewed pull requests that passed their checks.
+
 ## ADR-30: The version is yyyy.m.index, a SemVer version
 
 Status: accepted
@@ -469,4 +487,5 @@ Status: accepted
 - **Result:** a build of a pull request or by hand says `0.0.0`: it is no release. The binaries of a merge are built before
   its tag exists, with the version that the tag then gets; the runs of `main` do not overlap (one concurrency group), so two
   releases cannot be built with one version.
+
 
