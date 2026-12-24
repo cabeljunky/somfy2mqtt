@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-# Publishes the container image of a release (ADR-21, ADR-23), from its tag, only when IMAGE_REPOSITORY is set (docs/ci.md):
+# Publishes the container image of a release (ADR-21, ADR-23), from its tag, to IMAGE_REPOSITORY; without one in ENV_FILE
+# to ghcr.io/<owner>/<repository> (ADR-24, docs/ci.md):
 #   1. one multi-arch build for amd64, arm64 and arm/v7, with an SBOM and provenance, pushed by digest only, without a tag
 #   2. each platform of exactly that image pulled by its digest and tested
 #   3. then the tag IMAGE_REPOSITORY:<version>, and vex.json as a signed OpenVEX attestation (cosign, keyless)
@@ -56,7 +57,7 @@ jobs:
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
         run: |
           repository=$(bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')
-          if [ -z "$repository" ]; then echo "No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
+          if [ -z "$repository" ]; then echo "::warning::No IMAGE_REPOSITORY: nothing to publish"; exit 0; fi
           printf '%s' "$PASSWORD" | docker login "${repository%%/*}" --username "$USERNAME" --password-stdin
           image=$(scripts/image.sh release)
           echo "digest=${image##*@}" | tee -a "$GITHUB_OUTPUT"

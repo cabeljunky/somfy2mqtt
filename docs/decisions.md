@@ -271,7 +271,7 @@ Status: accepted; the tags per architecture are replaced by ADR-23
 
 ## ADR-21: The images are published on a GitHub release, from its tag
 
-Status: accepted; the build per architecture and its tags are replaced by ADR-23
+Status: accepted; the build per architecture and its tags are replaced by ADR-23, "only with IMAGE_REPOSITORY" by ADR-24
 
 - **Why:** asked for by the maintainer: on a release, build and publish the container images. They were pushed by the build of
   a merge, before the release existed, and only that build could publish them.
@@ -337,3 +337,21 @@ Status: accepted
   docker.io. That the SBOM of each platform lists its 127 or 128 crates and exactly the two Alpine packages, of that
   platform, was checked by hand with a build into an OCI archive; the push, the tag and the signature only run in GitHub
   Actions.
+
+## ADR-24: In GitHub Actions a release goes to ghcr.io of the repository by default
+
+Status: accepted
+
+- **Why:** reported by the maintainer: the releases were not published as a container. Without `IMAGE_REPOSITORY` in the
+  variable `ENV_FILE`, the publish workflow built and tested the image, then published nothing and still passed; the Helm
+  chart was only in the GitHub release.
+- **Choice:** in GitHub Actions (`GITHUB_ACTIONS=true`), an empty `IMAGE_REPOSITORY` means `ghcr.io/<owner>/<repository>`,
+  in lower case (`scripts/lib.sh`), so the image goes there and the chart to `ghcr.io/<owner>/charts`, with
+  `github.token` (`packages: write`). An `IMAGE_REPOSITORY` in `ENV_FILE` still wins. The image has the label and the index
+  annotation `org.opencontainers.image.source` with the URL of the repository, which links the package of ghcr.io to it.
+  A step that publishes nothing says so with a warning.
+- **Other options:** keep the variable required (the reported problem); a default in every workflow step (the same rule in
+  many places); a default outside GitHub Actions too (a local `task image:release` would push without being asked).
+- **Result:** the first release makes the packages `somfy2mqtt` and `charts/somfy2mqtt` on ghcr.io. A new package can start
+  as private: check its visibility under *Packages* once. Another registry needs `IMAGE_REPOSITORY` in `ENV_FILE`, and
+  `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`.

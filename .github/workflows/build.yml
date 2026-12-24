@@ -2,7 +2,7 @@
 # Builds the binaries in the devcontainer and the container image for amd64, arm64 and arm/v7, and tests the image: for a pull
 # request that changes the code, and on every merge to main. A merge to main is also a release: a tag yyyymm.index and a GitHub
 # release with the binaries (docs/versions.md). Then the publish workflow builds the multi-arch image of that release, with
-# its SBOM, provenance and VEX, and publishes it when IMAGE_REPOSITORY is set (ADR-21, ADR-23, docs/ci.md).
+# its SBOM, provenance and VEX, and publishes it to IMAGE_REPOSITORY, by default ghcr.io (ADR-21, ADR-23, ADR-24, docs/ci.md).
 # The ruleset of main requires the job "checks", which waits for all others (.github/rulesets/protect-main.json).
 name: build
 
@@ -161,7 +161,7 @@ jobs:
           scripts/chart.sh package "$VERSION" release
           eval "$(bash -c '. scripts/lib.sh; printf "image=%q charts=%q\n" "${IMAGE_REPOSITORY:-}" "${CHART_REPOSITORY:-}"')"
           charts=${charts:-${image:+${image%/*}/charts}}
-          if [ -z "$charts" ]; then echo "No CHART_REPOSITORY or IMAGE_REPOSITORY: the chart is only in the GitHub release"; exit 0; fi
+          if [ -z "$charts" ]; then echo "::warning::No CHART_REPOSITORY or IMAGE_REPOSITORY: the chart is only in the GitHub release"; exit 0; fi
           host=${charts#oci://}; host=${host%%/*}
           printf '%s' "$PASSWORD" | helm registry login "$host" --username "$USERNAME" --password-stdin
           scripts/chart.sh push "$VERSION" release

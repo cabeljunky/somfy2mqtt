@@ -51,6 +51,10 @@ load_env() {
 load_env .env
 load_env versions.env
 load_env .env.example   # the defaults
+# In GitHub Actions the image of a release goes to the registry of the repository when .env names none (ADR-24)
+if [ -z "${IMAGE_REPOSITORY:-}" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+  IMAGE_REPOSITORY=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+fi
 # pip and rustup read these themselves, and an empty one is no index for them: unset means the public one
 for _mirror in PIP_INDEX_URL RUSTUP_DIST_SERVER; do [ -n "${!_mirror:-}" ] || unset "$_mirror"; done
 unset _mirror

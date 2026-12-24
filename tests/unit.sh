@@ -150,6 +150,16 @@ called "the packages in the image build come from the mirrors of .env" \
 # shellcheck disable=SC2016  # the text of the file
 if grep -qF 'image: ${IMAGE_REPOSITORY:-somfy2mqtt}:${IMAGE_TAG:-dev}' compose.yaml; then pass
 else fail "compose.yaml runs the image of your registry"; fi
+# the registry of a release (ADR-24): in GitHub Actions ghcr.io of the repository, unless .env names one
+equal "in GitHub Actions a release goes to ghcr.io of the repository" "ghcr.io/owner/somfy2mqtt" \
+  "$(run GITHUB_ACTIONS=true GITHUB_REPOSITORY=Owner/somfy2mqtt -- bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')"
+equal "an IMAGE_REPOSITORY of .env wins" "r.test/somfy" \
+  "$(run GITHUB_ACTIONS=true GITHUB_REPOSITORY=Owner/somfy2mqtt IMAGE_REPOSITORY=r.test/somfy -- bash -c '. scripts/lib.sh; echo "$IMAGE_REPOSITORY"')"
+equal "outside GitHub Actions no registry by itself" "" "$(run GITHUB_REPOSITORY=Owner/somfy2mqtt -- bash -c '. scripts/lib.sh; echo "${IMAGE_REPOSITORY:-}"')"
+run IMAGE_REPOSITORY=r.test/somfy GITHUB_REPOSITORY=Owner/somfy2mqtt -- scripts/image.sh release >/dev/null 2>&1 || fail "release with a source"
+called "the image names the repository of its source, so ghcr.io links its package" \
+  "--label org.opencontainers.image.source=https://github.com/Owner/somfy2mqtt --annotation index:org.opencontainers.image.source=https://github.com/Owner/somfy2mqtt"
+
 # the multi-arch image of a release (ADR-23)
 rejects "a release without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh release
 image=$(run IMAGE_REPOSITORY=r.test/somfy REGISTRY_DOCKER_IO=m.test/docker -- scripts/image.sh release 2>/dev/null | tail -n 1)

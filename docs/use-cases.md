@@ -237,11 +237,12 @@ every change.
 
 ## UC-16: Get a release of every merge
 
-After a merge to `main` I can download the tested binaries, with a version that says from which month it is. With
-`IMAGE_REPOSITORY`, every published GitHub release, also one made by hand, gets one multi-arch container image for amd64, arm64
-and arm/v7, built from its tag, and tested before it gets the tag of the version.
+After a merge to `main` I can download the tested binaries, with a version that says from which month it is. And
+every published GitHub release, also one made by hand, gets one multi-arch container image for amd64, arm64 and arm/v7, built
+from its tag, and tested before it gets the tag of the version: on ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of
+`ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
@@ -254,6 +255,10 @@ How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-
 - `tests/unit.sh`: "the tested image gets the version as its one tag"
 - `tests/unit.sh`: "a tag without a release version"
 - `tests/unit.sh`: "a tag without a digest"
+- `tests/unit.sh`: "in GitHub Actions a release goes to ghcr.io of the repository"
+- `tests/unit.sh`: "an IMAGE_REPOSITORY of .env wins"
+- `tests/unit.sh`: "outside GitHub Actions no registry by itself"
+- `tests/unit.sh`: "the image names the repository of its source, so ghcr.io links its package"
 - `tests/unit.sh`: "only the publish workflow pushes an image"
 - `tests/unit.sh`: "a published GitHub release publishes the images"
 - `tests/unit.sh`: "the release of a merge publishes the images, after the release"

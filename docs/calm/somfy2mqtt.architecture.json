@@ -254,7 +254,7 @@
       "unique-id": "registry",
       "node-type": "service",
       "name": "Registry",
-      "description": "IMAGE_REPOSITORY, such as ghcr.io; and the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY)."
+      "description": "ghcr.io of the repository by default in GitHub Actions, or IMAGE_REPOSITORY; the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY)."
     },
     {
       "unique-id": "github-releases",
@@ -738,7 +738,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "With IMAGE_REPOSITORY: one multi-arch image per GitHub release, with SBOM and provenance, by digest; then the tag <version> and the VEX.",
+      "description": "One multi-arch image per GitHub release, with SBOM and provenance, by digest; then the tag <version> and the VEX. To ghcr.io of the repository, or IMAGE_REPOSITORY.",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
@@ -1234,7 +1234,8 @@
           "ADR-20",
           "ADR-21",
           "ADR-22",
-          "ADR-23"
+          "ADR-23",
+          "ADR-24"
         ]
       },
       "transitions": [

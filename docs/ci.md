@@ -9,9 +9,9 @@
 | `versions` | every Monday | pull request with new versions |
 
 The binaries are artifacts of the workflow run, `binary-<name>`; the release checks that every one is there and adds
-`SHA256SUMS`. Every job of the matrix builds the devcontainer itself. The image is published for every GitHub release, but only when
-`IMAGE_REPOSITORY` is set; it gets its tag after the test of every platform. Without it, the build only tests the image of each
-platform. When a push fails, run *Actions > publish > Run
+`SHA256SUMS`. Every job of the matrix builds the devcontainer itself. The image is published for every GitHub release, to
+ghcr.io of the repository, or to the `IMAGE_REPOSITORY` of `ENV_FILE` (ADR-24); it gets its tag after the test of every
+platform. The chart goes next to it. A new package on ghcr.io can start as private: check its visibility under *Packages*. When a push fails, run *Actions > publish > Run
 workflow* with the version of the release.
 
 ## Set up once
@@ -20,7 +20,7 @@ workflow* with the version of the release.
 
    | Variable | Value |
    | --- | --- |
-   | `ENV_FILE` | contents of a `.env`, for example your mirrors and `IMAGE_REPOSITORY`. Not for secrets |
+   | `ENV_FILE` | contents of a `.env`, for example your mirrors and `IMAGE_REPOSITORY` (default in Actions: ghcr.io of the repository). Not for secrets |
 
 2. **Secrets**:
 
