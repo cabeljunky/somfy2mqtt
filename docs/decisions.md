@@ -355,3 +355,26 @@ Status: accepted
 - **Result:** the first release makes the packages `somfy2mqtt` and `charts/somfy2mqtt` on ghcr.io. A new package can start
   as private: check its visibility under *Packages* once. Another registry needs `IMAGE_REPOSITORY` in `ENV_FILE`, and
   `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`.
+
+## ADR-28: The MQTT discovery follows the current rules of Home Assistant
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: check the MQTT messages against the current Home Assistant (the documentation of
+  2026.12). The discovery of the Python version used `object_id`, which Home Assistant no longer reads; named the cover so
+  that its friendly name was the device name twice ("Somfy Living Room Living Room"); had no `origin`; and did not answer
+  the birth message `homeassistant/status`, so after a restart of Home Assistant the states could be missing.
+- **Choice:** the topics and the command and state payloads stay the same (ADR-1). In the discovery: `default_entity_id`
+  (`cover.<name>`, `binary_sensor.<bridge>_connectivity`) instead of `object_id`; the cover is the main feature of its
+  device (`name: null`); `availability` is a list, as documented; an `origin` with the name, version and URL of somfy2mqtt;
+  the connectivity sensor has no `availability` on its own state topic, so it shows the bridge offline instead of
+  unavailable. With discovery on, the bridge subscribes to `homeassistant/status` and on `online` publishes the discovery,
+  the availability and the states again.
+- **Other options:** keep the payloads of the Python version (an entity ID that Home Assistant ignores, and a doubled
+  name); device discovery (`homeassistant/device/<id>/config`), which Home Assistant recommends for a device with several
+  entities, and each device here has one; a random delay before the answer to the birth message (one bridge, and the
+  network loop must not wait).
+- **Result:** entities that Home Assistant already has keep their entity ID and their own names (the `unique_id` stays);
+  only a name that was not changed in Home Assistant becomes "Somfy Living Room". New entities get the entity ID of
+  `default_entity_id`. The Home Assistant component, which uses the REST API, does not change.
+
