@@ -8,7 +8,9 @@
 #                                            arm/v7, with an SBOM and provenance, pushed to IMAGE_REPOSITORY by digest
 #                                            only, without a tag; prints IMAGE_REPOSITORY@<digest>
 #   scripts/image.sh pull <digest> [arch]    the image of one platform of it, as somfy2mqtt:dev for tests/container.sh
-#   scripts/image.sh tag <version> <digest>  after the tests: IMAGE_REPOSITORY:<version>, the one tag of a release
+#   scripts/image.sh mark <commit> <digest>  after all tests of a merge: IMAGE_REPOSITORY:sha-<commit> (ADR-25)
+#   scripts/image.sh resolve <commit>        the digest of the tested image of a commit (its tag sha-<commit>)
+#   scripts/image.sh tag <version> <digest>  the promotion: IMAGE_REPOSITORY:<version>, the one tag of a release
 #   scripts/image.sh vex <digest>            vex.json as a signed OpenVEX attestation of the image (cosign, keyless)
 #
 # CARGO_FEATURES (.env): extra cargo features, such as otel-tls. CONTAINER_ENGINE: docker (default) or podman, for build.
@@ -105,6 +107,26 @@ cmd_pull() {
   ok "$LOCAL is $repo@$d ($p)"
 }
 
+# commit <value>: a full commit id
+commit() { [[ ${1:-} =~ ^[0-9a-f]{40}$ ]] || die "'${1:-}' is not a commit id (40 hex digits)"; echo "$1"; }
+
+cmd_mark() {
+  local repo c d
+  repo=$(repository); c=$(commit "${1:-}"); d=$(digest "${2:-}")
+  require crane
+  crane tag "$repo@$d" "sha-$c"
+  ok "tested: $repo:sha-$c ($d)"
+}
+
+cmd_resolve() {
+  local repo c d
+  repo=$(repository); c=$(commit "${1:-}")
+  require crane
+  d=$(crane digest "$repo:sha-$c" 2>/dev/null) ||
+    die "no tested image $repo:sha-$c: only a commit that the build of main built and tested can be released"
+  digest "$d"
+}
+
 cmd_tag() {
   local repo v d
   repo=$(repository); v=$(version "${1:-}"); d=$(digest "${2:-}")
@@ -136,6 +158,8 @@ case ${1:-} in
   build) shift; cmd_build "$@" ;;
   release) cmd_release ;;
   pull) cmd_pull "${2:-}" "${3:-}" ;;
+  mark) cmd_mark "${2:-}" "${3:-}" ;;
+  resolve) cmd_resolve "${2:-}" ;;
   tag) cmd_tag "${2:-}" "${3:-}" ;;
   vex) cmd_vex "${2:-}" ;;
   *) usage ;;

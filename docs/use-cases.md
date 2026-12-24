@@ -238,11 +238,11 @@ every change.
 ## UC-16: Get a release of every merge
 
 After a merge to `main` I can download the tested binaries, with a version that says from which month it is. And
-every published GitHub release, also one made by hand, gets one multi-arch container image for amd64, arm64 and arm/v7, built
-from its tag, and tested before it gets the tag of the version: on ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of
-`ENV_FILE`. The Helm chart goes next to it.
+every published GitHub release, also one made by hand, gets the one multi-arch container image for amd64, arm64 and arm/v7
+that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
+ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
@@ -253,17 +253,26 @@ How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-
 - `tests/unit.sh`: "the test of a release pulls one platform of exactly that image"
 - `tests/unit.sh`: "and tests it as somfy2mqtt:dev"
 - `tests/unit.sh`: "the tested image gets the version as its one tag"
+- `tests/unit.sh`: "a tested image gets the tag of its commit"
+- `tests/unit.sh`: "a mark without a full commit"
+- `tests/unit.sh`: "a release finds the tested image of its commit"
+- `tests/unit.sh`: "by the tag of the commit"
+- `tests/unit.sh`: "no release of a commit that main did not build and test"
 - `tests/unit.sh`: "a tag without a release version"
 - `tests/unit.sh`: "a tag without a digest"
 - `tests/unit.sh`: "in GitHub Actions a release goes to ghcr.io of the repository"
 - `tests/unit.sh`: "an IMAGE_REPOSITORY of .env wins"
 - `tests/unit.sh`: "outside GitHub Actions no registry by itself"
 - `tests/unit.sh`: "the image names the repository of its source, so ghcr.io links its package"
-- `tests/unit.sh`: "only the publish workflow pushes an image"
+- `tests/unit.sh`: "only the build of a merge builds the image of a release"
+- `tests/unit.sh`: "the image of a merge is built once, and only for a merge"
+- `tests/unit.sh`: "every platform of exactly that image is tested, by its digest"
+- `tests/unit.sh`: "only a release after all tests marks the image as tested"
+- `tests/unit.sh`: "the release marks the tested image with its commit"
+- `tests/unit.sh`: "a release promotes the tested image, and builds nothing"
 - `tests/unit.sh`: "a published GitHub release publishes the images"
 - `tests/unit.sh`: "the release of a merge publishes the images, after the release"
-- `tests/unit.sh`: "the images of a release are built from its tag"
-- `tests/unit.sh`: "every platform of the image of a release is tested before it gets its tag"
+- `tests/unit.sh`: "the release of a merge promotes the digest that was tested"
 
 Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
