@@ -1594,7 +1594,7 @@ dependencies = [
  "opentelemetry-appender-log",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
- "rand 0.9.5",
+ "rand 0.10.5",
  "reqwest",
  "rumqttc",
  "serde",
