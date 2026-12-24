@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://json.schemastore.org/yamllint.json
+# yamllint rules for this repository (task validate -- yaml: yamllint -c validation/yamllint.yaml), the same as in
+# at-image-device-talos
+extends: default
+# Helm templates are YAML only once rendered: tests/chart.sh checks what they render
+ignore: |
+  charts/*/templates/
+rules:
+  document-start: disable
+  truthy:
+    check-keys: false
+  line-length:
+    max: 160
+    allow-non-breakable-words: true
+    allow-non-breakable-inline-mappings: true
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  indentation:
+    spaces: 2
+    indent-sequences: whatever

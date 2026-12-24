@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://json.schemastore.org/chart.json
+# The version in Git is a placeholder: a release packages it as <yyyymm.index>.0, with that release as appVersion
+# (scripts/chart.sh package, ADR-16).
+apiVersion: v2
+name: somfy2mqtt
+description: Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant and a schedule
+type: application
+version: 0.0.0
+appVersion: dev
+home: https://github.com/cabeljunky/somfy2mqtt
+sources:
+  - https://github.com/cabeljunky/somfy2mqtt
+keywords: [somfy, rts, mqtt, home-assistant, raspberry-pi]

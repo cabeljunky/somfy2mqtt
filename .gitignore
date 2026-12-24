@@ -1,0 +1,17 @@
+# local settings
+.env
+# build output: cargo (target/linux/ is the devcontainer) and the binaries of task build
+/target/
+build/
+.task/
+# work files of docs/tooling
+docs/tooling/.build/
+__pycache__/
+
+# the configuration of a shutter installation: GPS coordinates, shutter names, MQTT credentials, rolling codes
+operateShutters.conf
+operateShutters.conf.lock
+
+# log files: personal data and when someone is home
+*.log
+*.log.*

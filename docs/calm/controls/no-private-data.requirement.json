@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://somfy2mqtt.invalid/calm/controls/no-private-data.requirement.json",
+  "title": "No secrets in Git or an image",
+  "description": "operateShutters.conf has the rolling codes and the MQTT password: it is never in Git or in a build context.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SM-CTL-002"
+    },
+    "name": {
+      "const": "No secrets in Git or an image"
+    },
+    "check": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "check",
+    "decision"
+  ]
+}

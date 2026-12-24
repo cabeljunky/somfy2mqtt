@@ -1,0 +1,209 @@
+{{- $name := include "somfy2mqtt.fullname" . -}}
+{{- $hostNetwork := include "somfy2mqtt.hostNetwork" . -}}
+{{- $seed := include "somfy2mqtt.seed" . | splitList " " -}}
+{{- $ca := include "somfy2mqtt.trustedCA" . | splitList " " -}}
+{{- $headers := include "somfy2mqtt.fromOpenbao" (dict "root" . "name" "otlpHeaders") -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "somfy2mqtt.labels" . | nindent 4 }}
+spec:
+  # one pod only, and never two at once: the radio, the rolling codes and the lock of the config allow no second one
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "somfy2mqtt.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "somfy2mqtt.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "somfy2mqtt.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- $psc := deepCopy (.Values.podSecurityContext | default dict) }}
+      {{- if lt (int .Values.httpPort) 1024 }}
+      {{- if $hostNetwork }}
+      {{- if ne (int ($psc.runAsUser | default 0)) 0 }}
+      {{- fail "hostNetwork with an httpPort below 1024 needs root: set httpPort (and HTTPPort of operateShutters.conf) to 1024 or more" }}
+      {{- end }}
+      {{- else }}
+      {{- /* port 80 as nonroot: a safe sysctl, in the network namespace of the pod */}}
+      {{- $_ := set $psc "sysctls" (append ($psc.sysctls | default list) (dict "name" "net.ipv4.ip_unprivileged_port_start" "value" "0")) }}
+      {{- end }}
+      {{- end }}
+      {{- with $psc }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: somfy2mqtt
+          image: {{ include "somfy2mqtt.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.extraArgs }}
+          # after the -a -m of the image
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.httpPort }}
+          env:
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+            {{- if first $seed }}
+            - name: SOMFY_CONFIG_SEED
+              value: /opt/somfy/seed/{{ last $seed }}
+            {{- end }}
+            {{- if first $ca }}
+            # the CAs of the image (SSL_CERT_FILE), and these
+            - name: SSL_CERT_DIR
+              value: /opt/somfy/certs
+            {{- end }}
+            {{- with .Values.gpio.mode }}
+            - name: SOMFY_GPIO
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.gpio.pigpioAddr }}
+            - name: PIGPIO_ADDR
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.gpio.pigpioPort }}
+            - name: PIGPIO_PORT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.opentelemetry.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $headers }}
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "somfy2mqtt.openbaoSecret" . }}
+                  key: otlp-headers
+            {{- end }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: {{ printf "%sk8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE)" (.Values.opentelemetry.resourceAttributes | trimSuffix "," | printf "%s," | trimPrefix ",") | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /opt/somfy/config
+            - name: log
+              mountPath: /opt/somfy/log
+            # the root filesystem is read-only
+            - name: tmp
+              mountPath: /tmp
+            - name: lock
+              mountPath: /run/lock
+            {{- if first $seed }}
+            - name: seed
+              mountPath: /opt/somfy/seed
+              readOnly: true
+            {{- end }}
+            {{- if first $ca }}
+            - name: certs
+              mountPath: /opt/somfy/certs
+              readOnly: true
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /startupz
+              port: http
+            {{- toYaml .Values.startupProbe | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.config.existingClaim | default (printf "%s-config" $name) }}
+        - name: log
+          {{- if .Values.persistence.log.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.log.existingClaim | default (printf "%s-log" $name) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: lock
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        {{- if first $seed }}
+        - name: seed
+          secret:
+            secretName: {{ first $seed }}
+            items:
+              - key: {{ last $seed }}
+                path: {{ last $seed }}
+        {{- end }}
+        {{- if first $ca }}
+        - name: certs
+          secret:
+            secretName: {{ first $ca }}
+            {{- if gt (len $ca) 1 }}
+            items:
+              - key: {{ last $ca }}
+                path: {{ last $ca }}
+            {{- end }}
+        {{- end }}

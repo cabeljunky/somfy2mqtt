@@ -1,0 +1,58 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- $np := .Values.networkPolicy -}}
+{{- $ports := $np.mqttPorts -}}
+{{- with .Values.opentelemetry.endpoint }}{{ $ports = append $ports (include "somfy2mqtt.urlPort" . | atoi) }}{{ end -}}
+{{- if or .Values.gpio.pigpioAddr .Values.gpio.pigpioPort -}}
+{{- $ports = append $ports (.Values.gpio.pigpioPort | default 8888 | int) -}}
+{{- end -}}
+{{- $ports = concat $ports $np.extraEgressPorts | uniq -}}
+# Only what somfy2mqtt needs (ADR-18): the web UI in; DNS, MQTT, OTLP and pigpiod out
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "somfy2mqtt.fullname" . }}
+  labels:
+    {{- include "somfy2mqtt.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "somfy2mqtt.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # the web UI, the REST API and the probes
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with $np.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- with $np.extraIngress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.dnsNamespace }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- if $ports }}
+    # the MQTT broker, the OTLP collector, pigpiod
+    - ports:
+        {{- range $ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      {{- with $np.egressTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,97 @@
+{{- if .Values.openbao.enabled -}}
+{{- $name := include "somfy2mqtt.fullname" . -}}
+{{- $store := .Values.openbao.secretStore -}}
+{{- $storeName := $store.name | default (printf "%s-openbao" $name) -}}
+{{- if and $store.create (eq $store.kind "ClusterSecretStore") -}}
+{{- fail "openbao.secretStore: the chart only makes a SecretStore; give the name of your ClusterSecretStore with create: false" -}}
+{{- end -}}
+{{- $remote := list -}}
+{{- range $secretKey, $value := dict "operateShutters.conf" .Values.openbao.config "otlp-headers" .Values.openbao.otlpHeaders "ca.crt" .Values.openbao.trustedCA -}}
+{{- if $value.key }}{{ $remote = append $remote (dict "secretKey" $secretKey "key" $value.key "property" $value.property) }}{{ end -}}
+{{- end -}}
+{{- if not (or $remote .Values.openbao.ingressTLS.key) -}}
+{{- fail "openbao.enabled: give the key of at least one of openbao.config, otlpHeaders, trustedCA or ingressTLS" -}}
+{{- end -}}
+{{- if $store.create }}
+# OpenBao, with its Kubernetes auth for the ServiceAccount of this release (the Vault provider: the API of OpenBao is the same)
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $storeName }}
+  labels:
+    {{- include "somfy2mqtt.labels" . | nindent 4 }}
+spec:
+  provider:
+    vault:
+      server: {{ $store.server | quote }}
+      path: {{ $store.path | quote }}
+      version: {{ $store.version }}
+      {{- with $store.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      {{- with $store.caBundle }}
+      caBundle: {{ . | b64enc }}
+      {{- end }}
+      auth:
+        kubernetes:
+          mountPath: {{ $store.auth.mountPath | quote }}
+          role: {{ $store.auth.role | quote }}
+          serviceAccountRef:
+            name: {{ include "somfy2mqtt.serviceAccountName" . }}
+{{- end }}
+{{- if $remote }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ include "somfy2mqtt.openbaoSecret" . }}
+  labels:
+    {{- include "somfy2mqtt.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ .Values.openbao.refreshInterval }}
+  secretStoreRef:
+    kind: {{ $store.kind }}
+    name: {{ $storeName }}
+  target:
+    name: {{ include "somfy2mqtt.openbaoSecret" . }}
+    creationPolicy: Owner
+  data:
+    {{- range $remote }}
+    - secretKey: {{ .secretKey | quote }}
+      remoteRef:
+        key: {{ .key | quote }}
+        property: {{ .property | quote }}
+    {{- end }}
+{{- end }}
+{{- with .Values.openbao.ingressTLS }}
+{{- if .key }}
+---
+# the certificate of the Ingress
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}-tls
+  labels:
+    {{- include "somfy2mqtt.labels" $ | nindent 4 }}
+spec:
+  refreshInterval: {{ $.Values.openbao.refreshInterval }}
+  secretStoreRef:
+    kind: {{ $store.kind }}
+    name: {{ $storeName }}
+  target:
+    name: {{ $name }}-tls
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/tls
+  data:
+    - secretKey: tls.crt
+      remoteRef:
+        key: {{ .key | quote }}
+        property: {{ .certProperty | quote }}
+    - secretKey: tls.key
+      remoteRef:
+        key: {{ .key | quote }}
+        property: {{ .keyProperty | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

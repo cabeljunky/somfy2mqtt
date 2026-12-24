@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Weekly: look for newer versions (Rust, the base images, tools) and open a pull request. Dependabot does the crates.
+#
+# Pull requests made with the default token do not start the validate workflow: close and reopen the pull
+# request, or add the secret VERSIONS_TOKEN (a token that can write contents and pull requests).
+name: versions
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: versions
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.VERSIONS_TOKEN || github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.VERSIONS_TOKEN || github.token }}
+      - uses: ./.github/actions/tools
+        with:
+          env-file: ${{ vars.ENV_FILE }}
+      - name: Update the versions
+        run: |
+          scripts/versions.sh update all | tee "$RUNNER_TEMP/changes.txt"
+          scripts/validate.sh versions
+      - name: Open or update the pull request
+        run: |
+          git diff --quiet && { echo "Everything is up to date"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C chore/versions-update
+          git commit -am "chore: update versions"
+          git push --force origin chore/versions-update
+          { echo "Suggested by the versions workflow:"; echo '```'; grep '^OK' "$RUNNER_TEMP/changes.txt"; echo '```'
+            echo "The merge is a release: docs/versions.md."; } > "$RUNNER_TEMP/body.md"
+          # branch and title follow tests/names.sh, which the ruleset of main requires
+          gh pr edit chore/versions-update --body-file "$RUNNER_TEMP/body.md" ||
+            gh pr create --head chore/versions-update --title "chore: update versions" --body-file "$RUNNER_TEMP/body.md"

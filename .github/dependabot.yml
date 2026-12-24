@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://json.schemastore.org/dependabot-2.0.json
+# Dependabot keeps the GitHub Actions and the Rust crates up to date. The versions workflow does the rest (versions.env,
+# rust-toolchain.toml, tools.txt).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/tools]
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    # the title of its pull requests has to pass tests/names.sh
+    commit-message:
+      prefix: ci
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # one pull request for the OpenTelemetry crates: they only work at the same version
+      opentelemetry:
+        patterns: ["opentelemetry*"]
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build

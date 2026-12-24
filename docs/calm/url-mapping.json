@@ -1,0 +1,8 @@
+{
+  "https://somfy2mqtt.invalid/calm/controls/pinned-versions.requirement.json": "controls/pinned-versions.requirement.json",
+  "https://somfy2mqtt.invalid/calm/controls/no-private-data.requirement.json": "controls/no-private-data.requirement.json",
+  "https://somfy2mqtt.invalid/calm/controls/own-mirror.requirement.json": "controls/own-mirror.requirement.json",
+  "https://somfy2mqtt.invalid/calm/controls/tested-images.requirement.json": "controls/tested-images.requirement.json",
+  "https://somfy2mqtt.invalid/calm/controls/small-image.requirement.json": "controls/small-image.requirement.json",
+  "https://somfy2mqtt.invalid/calm/controls/network-policy.requirement.json": "controls/network-policy.requirement.json"
+}

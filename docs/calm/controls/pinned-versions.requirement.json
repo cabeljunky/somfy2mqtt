@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://somfy2mqtt.invalid/calm/controls/pinned-versions.requirement.json",
+  "title": "Pinned versions",
+  "description": "Rust, the base images, the tools and the crates have a fixed version; images by digest, downloads by checksum.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SM-CTL-001"
+    },
+    "name": {
+      "const": "Pinned versions"
+    },
+    "pins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "check": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "pins",
+    "check",
+    "decision"
+  ]
+}

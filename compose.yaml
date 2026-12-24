@@ -1,0 +1,88 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+# The app, and the devcontainer (.devcontainer/devcontainer.json uses this file). It is in the root of the repository
+# because Docker Compose reads the .env next to it: that is how .env sets the registry and the settings of the app.
+#
+#   docker compose up -d --build         the app; needs a Raspberry Pi, or SOMFY_GPIO=none
+#   task build / task shell              the devcontainer (scripts/devcontainer.sh); it has the profile devcontainer
+name: somfy2mqtt
+services:
+  somfy2mqtt:
+    build:
+      context: .
+      dockerfile: Containerfile
+      args:
+        REGISTRY_DOCKER_IO: ${REGISTRY_DOCKER_IO:-docker.io}
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+        RUSTUP_DIST_SERVER: ${RUSTUP_DIST_SERVER:-}
+        CARGO_FEATURES: ${CARGO_FEATURES:-}
+    # a release from your registry (docker compose pull; up -d --no-build), or your own build (up -d --build)
+    image: ${IMAGE_REPOSITORY:-somfy2mqtt}:${IMAGE_TAG:-dev}
+    restart: always
+    # The image runs as nonroot (65532:65532, ADR-20). The devices of the host (/dev/gpiochip*, /dev/spidev*) need
+    # privileged, and the group of the devices: SOMFY_GPIO_GID in .env (stat -c %g /dev/gpiochip0 on the Pi).
+    # The data folders belong to 65532: sudo chown -R 65532:65532 ${SOMFY_DATA:-/srv/docker/data/somfy2mqtt}
+    privileged: true
+    group_add:
+      - ${SOMFY_GPIO_GID:-997}
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/lock
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      # empty: the GPIO character device of the Pi, in Rust; none: no GPIO; pigpio: a pigpiod (ADR-15)
+      SOMFY_GPIO: ${SOMFY_GPIO:-}
+      PIGPIO_ADDR: ${PIGPIO_ADDR:-}
+      PIGPIO_PORT: ${PIGPIO_PORT:-}
+      # OpenTelemetry (optional): setting the endpoint turns the export on
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    # liveness, as in the image; "-healthcheck ready" also needs the MQTT broker (for depends_on: condition: service_healthy)
+    healthcheck:
+      test: ["CMD", "/opt/somfy/somfy2mqtt", "-healthcheck", "live"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 30s
+    volumes:
+      - ${SOMFY_DATA:-/srv/docker/data/somfy2mqtt}/log:/opt/somfy/log
+      - ${SOMFY_DATA:-/srv/docker/data/somfy2mqtt}/config:/opt/somfy/config
+    ports:
+      - 8880:80
+
+  devcontainer:
+    profiles: [devcontainer]
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+      args:
+        BASE_IMAGE: ${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE:-devcontainers-base:2-debian13-dev}
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-https://github.com}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+        CARGO_REGISTRY_MIRROR: ${CARGO_REGISTRY_MIRROR:-}
+        RUSTUP_DIST_SERVER: ${RUSTUP_DIST_SERVER:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        HELM_MIRROR: ${HELM_MIRROR:-}
+    image: somfy2mqtt-devcontainer
+    init: true
+    command: sleep infinity
+    working_dir: /workspaces/somfy2mqtt
+    environment:
+      # the builds of Linux next to those of the computer, in target/linux; the cargo cache there too
+      CARGO_HOME: /workspaces/somfy2mqtt/target/linux/cargo
+      CARGO_TARGET_DIR: /workspaces/somfy2mqtt/target/linux
+      CARGO_FEATURES: ${CARGO_FEATURES:-}
+    ports:
+      # the web UI of a development run: set HTTPPort = 8080 in operateShutters.conf (vscode cannot open port 80)
+      - 127.0.0.1:8080:8080
+    # the Docker of the computer: the group of its socket (scripts/devcontainer.sh sets it on Linux)
+    group_add:
+      - ${DOCKER_GID:-docker}
+    volumes:
+      - .:/workspaces/somfy2mqtt
+      - /var/run/docker.sock:/var/run/docker.sock
+      - claude:/home/vscode/.claude
+
+volumes:
+  claude:

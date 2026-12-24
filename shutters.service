@@ -1,0 +1,17 @@
+# Example only. installService.sh generates an install-specific
+# /etc/systemd/system/pi-somfy.service using the install path.
+[Unit]
+Description=Pi Somfy Shutter Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/somfy2mqtt
+Environment=SOMFY_HTML_DIR=/opt/somfy2mqtt/html
+ExecStart=/opt/somfy2mqtt/somfy2mqtt -c /opt/somfy2mqtt/operateShutters.conf -a
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

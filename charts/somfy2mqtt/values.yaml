@@ -1,0 +1,199 @@
+# yaml-language-server: $schema=values.schema.json
+# somfy2mqtt on Kubernetes, such as k3s on the Raspberry Pi with the 433 MHz transmitter (docs/running.md#kubernetes).
+# Always one pod: the radio, the rolling codes in the config file and the single-instance lock allow no second one.
+
+image:
+  # Your own registry, such as ghcr.io or artifact.example.com; empty: the registry in repository, or Docker Hub
+  registry: ""
+  repository: somfy2mqtt
+  # Empty: the appVersion of the chart, the release it was packaged with
+  tag: ""
+  # sha256:...; when set it is used, with the tag only as a name
+  digest: ""
+  pullPolicy: IfNotPresent
+# Secrets of type kubernetes.io/dockerconfigjson, for a private registry
+imagePullSecrets: []
+
+# operateShutters.conf, with the MQTT password: a Secret with the key operateShutters.conf. It is copied to the config
+# volume only when that has no config yet; after that the volume is used, because it holds the rolling codes.
+# Empty: the default config of the image, edited in the web UI.
+config:
+  existingSecret: ""
+  key: operateShutters.conf
+
+# More CA certificates to trust, besides those of the image: for HTTPS to an OTLP collector with a private CA (feature
+# otel-tls). A Secret with PEM files; they are mounted in SSL_CERT_DIR. Or from OpenBao: openbao.trustedCA.
+trustedCA:
+  existingSecret: ""
+
+# OpenBao (or Vault, the same API): the External Secrets Operator (external-secrets.io/v1) reads the secrets and certificates
+# from it into Secrets of this release, with the Kubernetes auth of OpenBao for the ServiceAccount below (ADR-17). Install
+# the operator first. Each key is a path in the KV mount, such as somfy2mqtt; empty: not from OpenBao.
+openbao:
+  enabled: false
+  refreshInterval: 1h
+  secretStore:
+    # false: use a SecretStore or ClusterSecretStore that is already there, by its name
+    create: true
+    kind: SecretStore
+    name: ""
+    server: https://openbao.openbao.svc:8200
+    # the KV mount, and its version
+    path: secret
+    version: v2
+    # an OpenBao namespace; empty: the root
+    namespace: ""
+    # the CA of OpenBao itself, PEM; empty: the CAs of the operator
+    caBundle: ""
+    auth:
+      mountPath: kubernetes
+      role: somfy2mqtt
+  # operateShutters.conf, with the MQTT password: the seed of an empty config volume, as config.existingSecret
+  config:
+    key: ""
+    property: operateShutters.conf
+  # OTEL_EXPORTER_OTLP_HEADERS, such as Authorization=Bearer <token>
+  otlpHeaders:
+    key: ""
+    property: otlp-headers
+  # CA certificates to trust, PEM: as trustedCA.existingSecret
+  trustedCA:
+    key: ""
+    property: ca.crt
+  # The certificate of the Ingress (kubernetes.io/tls), such as one that OpenBao PKI issued and a job keeps in the KV
+  ingressTLS:
+    key: ""
+    certProperty: tls.crt
+    keyProperty: tls.key
+
+# The ServiceAccount of the pod: OpenBao knows the pod by it. Its token is not mounted, the pod needs no Kubernetes API.
+serviceAccount:
+  create: true
+  name: ""
+
+# The config volume holds the rolling codes, the pairing with the shutters: it has no option to turn it off, and
+# helm uninstall keeps it (helm.sh/resource-policy: keep).
+persistence:
+  config:
+    existingClaim: ""
+    storageClass: ""
+    size: 16Mi
+    accessModes: [ReadWriteOnce]
+  log:
+    # false: the log is in an emptyDir and gone with the pod; the console log is in kubectl logs either way
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    size: 64Mi
+    accessModes: [ReadWriteOnce]
+
+# The node with the transmitter:  kubectl label node <pi> somfy2mqtt/rf=true
+nodeSelector:
+  somfy2mqtt/rf: "true"
+tolerations: []
+affinity: {}
+
+# The network of the host, such as for a pigpiod on the node at localhost. Amazon Echo goes through Home Assistant (ADR-19).
+hostNetwork: false
+# HTTPPort of operateShutters.conf
+httpPort: 80
+# More options of the command line; the image already starts with -a -m (UC-1)
+extraArgs: []
+
+timezone: UTC
+
+gpio:
+  # Empty: the GPIO character device of the Pi, in Rust (ADR-15). pigpio: a pigpiod; none: no GPIO.
+  mode: ""
+  # A pigpiod, such as one on the node (with hostNetwork: localhost); implies pigpio
+  pigpioAddr: ""
+  pigpioPort: ""
+
+opentelemetry:
+  # Setting it turns on the export, such as http://otel-collector.monitoring:4318
+  endpoint: ""
+  # More attributes, a=b,c=d; k8s.pod.name and k8s.namespace.name are always added
+  resourceAttributes: deployment.environment.name=home
+
+# More environment variables: a list of EnvVar
+extraEnv: []
+
+# The pod runs as nonroot, as the image (ADR-20): the user of the Docker Hardened Images. fsGroup gives it the volumes.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  # The group of /dev/gpiochip* (and /dev/spidev*) on the node: stat -c %g /dev/gpiochip0
+  supplementalGroups: [997]
+  seccompProfile:
+    type: RuntimeDefault
+# privileged: the devices of the node (/dev/gpiochip*, /dev/spidev*); the process stays nonroot, without capabilities.
+# The root filesystem is read-only: /tmp and /run/lock are emptyDirs. Port 80 works through the safe sysctl
+# net.ipv4.ip_unprivileged_port_start, which the chart sets (not with hostNetwork: then use an httpPort of 1024 or more).
+securityContext:
+  privileged: true
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# Only the traffic that somfy2mqtt needs (ADR-18). It does not apply with the network of the host (hostNetwork): such a
+# pod has the network of the node. Needs a network plugin that enforces it (k3s does, with kube-router).
+networkPolicy:
+  enabled: true
+  # Who may open the web UI and the REST API: NetworkPolicyPeers, such as the namespace of the Ingress controller.
+  # Empty: every pod and every machine, on the HTTP port only.
+  ingressFrom: []
+  # DNS: CoreDNS in this namespace (kubernetes.io/metadata.name)
+  dnsNamespace: kube-system
+  # The MQTT broker and the OTLP collector: NetworkPolicyPeers; empty: anywhere, on their ports only
+  egressTo: []
+  # MQTT_Port of operateShutters.conf; the port of opentelemetry.endpoint and of a pigpiod (gpio) are added by themselves
+  mqttPorts: [1883, 8883]
+  # More ports out, such as 8888 (pigpiod) or 8889 (rgpiod) of a GPIOHost
+  extraEgressPorts: []
+  # More rules: lists of NetworkPolicyIngressRule and NetworkPolicyEgressRule
+  extraIngress: []
+  extraEgress: []
+
+# The web UI and the REST API have no login: only expose them where that is safe
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: somfy2mqtt.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 16Mi
+  limits:
+    memory: 128Mi
+
+podAnnotations: {}
+podLabels: {}
+terminationGracePeriodSeconds: 30
+
+# Start-up: config, GPIO, services, web server; up to 2 minutes before liveness takes over
+startupProbe:
+  periodSeconds: 2
+  failureThreshold: 60
+# Every service thread keeps beating; outages of the broker or a remote Pi never fail it, so they cause no restarts
+livenessProbe:
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 4
+# Started, and the MQTT broker is reachable; takes the web UI out of the Service while not ready
+readinessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3

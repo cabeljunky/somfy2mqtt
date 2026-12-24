@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Tests of the scripts and the rules of the repository. They take a few seconds and need no Docker, Rust or network: cargo,
+# curl, crane, docker and uname are fakes. The Rust code has its own tests: task test:rust.
+#
+#   tests/unit.sh
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+failed=0 count=0
+pass() { count=$((count + 1)); }
+fail() { failed=$((failed + 1)) count=$((count + 1)); printf 'FAIL  %s\n' "$1" >&2; [ -z "${2:-}" ] || printf '%s\n' "$2" >&2; }
+equal() { if [ "$2" = "$3" ]; then pass; else fail "$1" "      expected: $2
+      got:      $3"; fi; }
+
+# A copy without the .env of the developer, so the result is the same for everybody
+mkdir "$TMP/repo" "$TMP/bin"
+cp -R scripts validation versions.env .env.example rust-toolchain.toml Containerfile compose.yaml "$TMP/repo/"
+SHA=$(printf 'b%.0s' {1..64})
+REAL_UNAME=$(command -v uname)
+
+# --- fakes: they write down how they are called ------------------------------------------------------
+cat > "$TMP/bin/cargo" <<'EOF'
+#!/bin/bash
+echo "cargo $* RUSTFLAGS=${RUSTFLAGS:-}" >> "$HOME/calls"
+while [ $# -gt 0 ]; do [ "$1" != --target ] || target=$2; shift; done
+mkdir -p "${CARGO_TARGET_DIR:-target}/$target/release"
+echo "binary for $target${RUSTFLAGS:+ $RUSTFLAGS}" > "${CARGO_TARGET_DIR:-target}/$target/release/somfy2mqtt"
+EOF
+cat > "$TMP/bin/curl" <<'EOF'
+#!/bin/bash
+echo "curl $*" >> "$HOME/calls"
+for url; do :; done
+case $url in
+  *missing*|*/tags/0.0.0) exit 22 ;;
+  *) echo '{}' ;;
+esac
+EOF
+cat > "$TMP/bin/crane" <<'EOF'
+#!/bin/bash
+echo "crane $*" >> "$HOME/calls"
+[ "$1" != digest ] || echo "sha256:$FAKE_SHA"
+EOF
+cat > "$TMP/bin/docker" <<'EOF'
+#!/bin/bash
+echo "docker $*" >> "$HOME/calls"
+EOF
+for tool in shellcheck hadolint yamllint; do
+  # shellcheck disable=SC2016  # expanded by the fake
+  printf '#!/bin/bash\necho "%s $*" >> "$HOME/calls"\n' "$tool" > "$TMP/bin/$tool"
+done
+cat > "$TMP/bin/uname" <<EOF
+#!/bin/bash
+case \$1 in
+  -s) [ -z "\${FAKE_OS:-}" ] || { echo "\$FAKE_OS"; exit; } ;;
+  -m) [ -z "\${FAKE_CPU:-}" ] || { echo "\$FAKE_CPU"; exit; } ;;
+esac
+exec $REAL_UNAME "\$@"
+EOF
+chmod +x "$TMP"/bin/*
+
+# run <VAR=value...> -- <command>: in the copy, with only these settings
+run() {
+  local vars=()
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  rm -f "$TMP/calls"; touch "$TMP/calls"
+  (cd "$TMP/repo" && env -i PATH="$TMP/bin:$PATH" HOME="$TMP" FAKE_SHA="$SHA" ${vars[@]+"${vars[@]}"} "$@" 2>&1)
+}
+# rejects <what> <part of the message> <VAR=value...> -- <command>
+rejects() {
+  local what=$1 message=$2 out; shift 2
+  if out=$(run "$@"); then fail "accepted: $what" "$out"
+  elif [[ $out == *"$message"* ]]; then pass
+  else fail "$what: wrong message" "$out"; fi
+}
+called() { if grep -qF -- "$2" "$TMP/calls"; then pass; else fail "$1" "$(cat "$TMP/calls")"; fi; }
+not_called() { if grep -qF -- "$2" "$TMP/calls"; then fail "$1" "$(cat "$TMP/calls")"; else pass; fi; }
+pin() { sed -n "s/^$1=//p" "$TMP/repo/versions.env"; }
+
+# --- the binaries (task build) -------------------------------------------------------------------------
+out=$(run -- scripts/build.sh) || fail "build of the Raspberry Pi binaries" "$out"
+called "cargo builds the 64-bit Raspberry Pi binary" "cargo build --release --locked --target aarch64-unknown-linux-gnu"
+called "cargo builds the 32-bit Raspberry Pi binary" "cargo build --release --locked --target armv7-unknown-linux-gnueabihf"
+equal "task build makes the binaries of both Raspberry Pi OS variants" "binary for aarch64-unknown-linux-gnu|binary for armv7-unknown-linux-gnueabihf" \
+  "$(cat "$TMP/repo/build/somfy2mqtt-linux-arm64")|$(cat "$TMP/repo/build/somfy2mqtt-linux-armv7")"
+run CARGO_FEATURES=otel-tls CARGO_TARGET_DIR="$TMP/linux" FAKE_CPU=x86_64 -- scripts/build.sh host >/dev/null || fail "build for the host"
+called "the features of .env are built" "--target x86_64-unknown-linux-gnu --features otel-tls"
+equal "a binary for the machine itself, from the target directory of the devcontainer" "binary for x86_64-unknown-linux-gnu" \
+  "$(cat "$TMP/repo/build/somfy2mqtt-linux-amd64")"
+rejects "a target that does not exist" "no target 'riscv64'" -- scripts/build.sh riscv64
+equal "task build makes binaries for the CPU of a Raspberry Pi 2, 3, 4 and 5, for the OS variants they have" \
+  "rpi2-armv7 rpi3-arm64 rpi3-armv7 rpi4-arm64 rpi4-armv7 rpi5-arm64 rpi5-armv7" "$(find "$TMP/repo/build" -name 'somfy2mqtt-rpi*' -exec basename {} \; | sed 's/somfy2mqtt-//' | sort | xargs)"
+equal "the binary of a Raspberry Pi 5 is built for its Cortex-A76" "binary for aarch64-unknown-linux-gnu -C target-cpu=cortex-a76" \
+  "$(cat "$TMP/repo/build/somfy2mqtt-rpi5-arm64")"
+equal "the binary of a Raspberry Pi 2 is built for its Cortex-A7, 32-bit" "binary for armv7-unknown-linux-gnueabihf -C target-cpu=cortex-a7" \
+  "$(cat "$TMP/repo/build/somfy2mqtt-rpi2-armv7")"
+equal "the generic binary is built for no CPU in particular" "binary for aarch64-unknown-linux-gnu" "$(cat "$TMP/repo/build/somfy2mqtt-linux-arm64")"
+if grep -qF "CARGO_TARGET_DIR=" scripts/build.sh && [ -e "$TMP/repo/target/cpu-cortex-a72/armv7-unknown-linux-gnueabihf/release/somfy2mqtt" ]; then pass
+else fail "every CPU has its own target folder, so the builds do not undo each other"; fi
+
+# --- the devcontainer --------------------------------------------------------------------------------
+equal "in the devcontainer a command just runs" "hello" "$(run SOMFY_DEVCONTAINER=1 -- scripts/devcontainer.sh echo hello)"
+not_called "in the devcontainer, no Docker" "docker"
+run FAKE_OS=Linux -- scripts/devcontainer.sh scripts/build.sh pi >/dev/null || fail "devcontainer on Linux"
+called "task build runs in the devcontainer service of compose.yaml" \
+  "docker compose --file compose.yaml --profile devcontainer run --rm --build --quiet-build --no-TTY --interactive=false"
+called "on Linux the files keep the owner of the caller" "--user $(id -u):$(id -g) --env HOME=/tmp devcontainer scripts/build.sh pi"
+run FAKE_OS=Darwin -- scripts/devcontainer.sh cargo test >/dev/null || fail "devcontainer on a Mac"
+not_called "on a Mac Docker Desktop keeps the owner" "--user"
+called "on a Mac the command runs after the socket gets the group docker" "devcontainer bash -c sudo chgrp docker /var/run/docker.sock"
+# shellcheck disable=SC2016  # the text of the file
+if grep -qF '${REGISTRY_DHI_IO:-dhi.io}/${DEVCONTAINER_BASE' compose.yaml; then pass; else fail "the devcontainer uses the registry of .env"; fi
+if grep -qF 'CARGO_TARGET_DIR: /workspaces/somfy2mqtt/target/linux' compose.yaml; then pass
+else fail "the devcontainer builds in target/linux, apart from the builds of the computer"; fi
+
+# --- the container image -----------------------------------------------------------------------------
+run REGISTRY_DOCKER_IO=m.test/docker -- scripts/image.sh build >/dev/null || fail "image build"
+called "the image is built from the pinned base images" "--build-arg BASE_RUST=$(pin BASE_RUST) --build-arg BASE_ALPINE=$(pin BASE_ALPINE)"
+called "the base images come from the mirror of .env" "--build-arg REGISTRY_DOCKER_IO=m.test/docker"
+run ALPINE_MIRROR=https://m.test/apk CARGO_REGISTRY_MIRROR=sparse+https://m.test/cargo/ -- scripts/image.sh build >/dev/null || fail "image build with mirrors"
+called "the packages in the image build come from the mirrors of .env" \
+  "--build-arg ALPINE_MIRROR=https://m.test/apk --build-arg CARGO_REGISTRY_MIRROR=sparse+https://m.test/cargo/"
+# shellcheck disable=SC2016  # the text of the file
+if grep -qF 'image: ${IMAGE_REPOSITORY:-somfy2mqtt}:${IMAGE_TAG:-dev}' compose.yaml; then pass
+else fail "compose.yaml runs the image of your registry"; fi
+rejects "a push without a repository" "IMAGE_REPOSITORY is empty" -- scripts/image.sh push 202612.0
+rejects "a push without a release version" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push latest
+rejects "a version with a dash, the old form" "is not a release version" IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push 202612-1
+run IMAGE_REPOSITORY=r.test/somfy FAKE_CPU=aarch64 -- scripts/image.sh push 202612.0 >/dev/null || fail "image push"
+called "the image of each architecture is pushed with its own tag" "docker push r.test/somfy:202612.0-arm64"
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh index 202612.0 >/dev/null || fail "image index"
+called "one tag for every Raspberry Pi 2 to 5 and PCs: amd64, arm64 and arm/v7" \
+  "imagetools create --tag r.test/somfy:202612.0 r.test/somfy:202612.0-amd64 r.test/somfy:202612.0-arm64 r.test/somfy:202612.0-armv7"
+run FAKE_CPU=x86_64 -- scripts/image.sh build somfy2mqtt:dev armv7 >/dev/null || fail "image build for armv7"
+called "the image of a Pi 2 is built for linux/arm/v7, also on another machine" "build --file Containerfile --platform linux/arm/v7"
+run FAKE_CPU=aarch64 -- scripts/image.sh build >/dev/null || fail "image build for this machine"
+called "without an arch, the image of this machine" "--platform linux/arm64"
+rejects "an image for a platform that is not there" "no image for 'riscv64'" -- scripts/image.sh build somfy2mqtt:dev riscv64
+run IMAGE_REPOSITORY=r.test/somfy -- scripts/image.sh push 202612.0 armv7 >/dev/null || fail "image push armv7"
+called "the image of a Pi 2 is pushed with its own tag" "docker push r.test/somfy:202612.0-armv7"
+
+# --- versions ----------------------------------------------------------------------------------------
+run -- scripts/validate.sh versions >/dev/null || fail "the pins of the repository agree"
+run -- scripts/versions.sh update rust 9.8.7 >/dev/null || fail "versions.sh update rust"
+equal "versions.sh update rust writes rust-toolchain.toml" 'channel = "9.8.7"' "$(grep '^channel' "$TMP/repo/rust-toolchain.toml")"
+equal "and the image of that Rust, by digest" "library/rust:9.8.7-alpine3.23@sha256:$SHA" "$(pin BASE_RUST)"
+equal "and the same in the Containerfile" "ARG BASE_RUST=library/rust:9.8.7-alpine3.23@sha256:$SHA" "$(grep '^ARG BASE_RUST=' "$TMP/repo/Containerfile")"
+run -- scripts/versions.sh update alpine 3.23.9 >/dev/null || fail "versions.sh update alpine"
+equal "versions.sh update alpine pins the image by digest" "library/alpine:3.23.9@sha256:$SHA" "$(pin BASE_ALPINE)"
+run -- scripts/validate.sh versions >/dev/null || fail "the pins agree after an update"
+rejects "a version that does not exist" "GitHub API request failed" -- scripts/versions.sh update rust 0.0.0
+rejects "latest as a Rust version" "is not a version such as" -- scripts/versions.sh update rust latest
+sed -i.bak 's/^ARG BASE_ALPINE=.*/ARG BASE_ALPINE=library\/alpine:3.20/' "$TMP/repo/Containerfile"
+rejects "a Containerfile with other versions" "ARG BASE_ALPINE is not the one of versions.env" -- scripts/validate.sh versions
+mv "$TMP/repo/Containerfile.bak" "$TMP/repo/Containerfile"
+sed -i.bak 's/^channel = .*/channel = "1.0.0"/' "$TMP/repo/rust-toolchain.toml"
+rejects "an image with another Rust than rust-toolchain.toml" "BASE_RUST is not Rust 1.0.0" -- scripts/validate.sh versions
+mv "$TMP/repo/rust-toolchain.toml.bak" "$TMP/repo/rust-toolchain.toml"
+
+# --- the settings of the checks (validation/) -------------------------------------------------------
+run -- scripts/validate.sh scripts docker yaml >/dev/null || fail "validate with the settings of validation/"
+called "shellcheck reads validation/shellcheckrc" "shellcheck --rcfile validation/shellcheckrc"
+called "hadolint reads validation/hadolint.yaml" "hadolint --config validation/hadolint.yaml"
+called "yamllint reads validation/yamllint.yaml" "yamllint --strict -c validation/yamllint.yaml"
+if [ -z "$(find . -maxdepth 1 \( -name .hadolint.yaml -o -name .yamllint.yaml -o -name .shellcheckrc -o -name .schema-exceptions \))" ]; then
+  pass
+else fail "the settings of the checks are only in validation/"; fi
+printf '{"a": 1}\n' > "$TMP/repo/validation/no-schema.json"
+rejects "a file without a schema" "validation/no-schema.json: no schema" -- scripts/validate.sh schemas
+rm "$TMP/repo/validation/no-schema.json"
+
+# --- no secrets --------------------------------------------------------------------------------------
+echo "[General]" > "$TMP/repo/operateShutters.conf"
+rejects "the configuration of an installation is never committed" "operateShutters.conf must not be in Git" -- scripts/validate.sh secrets
+rm "$TMP/repo/operateShutters.conf"
+if grep -qx '!src' .dockerignore && grep -qx '\*' .dockerignore; then pass; else fail "the build context is an allowlist, without operateShutters.conf"; fi
+
+# --- .env files --------------------------------------------------------------------------------------
+# shellcheck disable=SC2016  # these are the literal contents of the file
+printf '%s\n' '# comment' 'A=1' 'B="two words"' "C='x=y # z'" 'D=$(touch pwned)' 'E=file' > "$TMP/repo/test.env"
+# shellcheck disable=SC2016
+equal "load_env reads values and does not run them" '1|two words|x=y # z|$(touch pwned)|environment' \
+  "$(run E=environment -- bash -c '. scripts/lib.sh; load_env test.env; echo "$A|$B|$C|$D|$E"')"
+[ ! -e "$TMP/repo/pwned" ] || fail "load_env ran a command"
+
+# --- rules of main (ADR-12) -----------------------------------------------------------------------
+# a check that the ruleset requires but no workflow runs blocks every merge; a job that "checks" does not wait for is not required
+required=$(jq -r '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' \
+  .github/rulesets/protect-main.json | sort | xargs)
+always=$( { yq -r '.jobs | keys | .[]' .github/workflows/validate.yml; echo checks; echo names; } | sort | xargs)
+equal "the ruleset of main requires the checks of every pull request" "$always" "$required"
+jobs=$(yq -r '.jobs | keys | .[] | select(. != "checks")' .github/workflows/build.yml | sort | xargs)
+equal "the job checks waits for every other job of the build" "$jobs" "$(yq -r '.jobs.checks.needs[]' .github/workflows/build.yml | sort | xargs)"
+while IFS='|' read -r want branch title; do
+  if out=$(tests/names.sh "$branch" "$title" 2>&1); then got=ok; else got=no; fi
+  equal "names: $want for $branch, $title" "$want" "$got"
+done <<'NAMES'
+ok|feat/cc1101-receiver|feat(receiver): physical remotes through a CC1101
+ok|chore/versions-update|chore: update versions
+ok|dependabot/cargo/tokio-1.50.0|build: bump tokio from 1.49.0 to 1.50.0
+no|Feat/CC1101|feat: cc1101
+no|cc1101|feat: cc1101
+no|versions/update|Update versions
+no|feat/cc1101|feat:cc1101
+no|feat/cc1101|feat: physical remotes through a CC1101 receiver, also on a Raspberry Pi 5
+NAMES
+
+# version.sh reads the tags, so it gets a repository of its own
+git -C "$TMP/repo" init -q
+git -C "$TMP/repo" -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -q --allow-empty -m test
+for tag in 202612.0 202612.9 202612.10 v1.0.0 202612-12 202701.x 202701.5-rc 202701.07 202701-3 202702.0; do
+  git -C "$TMP/repo" -c tag.gpgsign=false tag "$tag"
+done
+equal "the next release is one higher, also after 9" 202612.11 "$(run -- scripts/version.sh 202612)"
+equal "the first release of a month has index 0, other tags do not count" 202701.0 "$(run -- scripts/version.sh 202701)"
+equal "after the release with index 0 comes 1" 202702.1 "$(run -- scripts/version.sh 202702)"
+rejects "a month that does not exist" "" -- scripts/version.sh 202613
+
+# --- use cases ---------------------------------------------------------------------------------------
+# docs/use-cases.md: every use case names a test and a decision, and those exist
+missing=$(awk '/^## UC-/ { if (name && !(t && d)) print name; name = $0; t = d = 0 } /^- `(tests|src)\// { t++ } /Design: ADR-/ { d++ }
+  END { if (!(t && d)) print name }' docs/use-cases.md)
+equal "every use case names a test and a decision" "" "$missing"
+named='^- .((tests|src)/[^ ]+).: "(.+)"$'
+while IFS= read -r line; do
+  if [[ $line =~ $named ]] && grep -qF -- "${BASH_REMATCH[3]}" "${BASH_REMATCH[1]}"; then pass
+  else fail "docs/use-cases.md names a test that does not exist" "$line"; fi
+done < <(grep -E '^- .(tests|src)/' docs/use-cases.md)
+while IFS= read -r adr; do
+  if grep -q "^## $adr: " docs/decisions.md; then pass; else fail "docs/decisions.md has no $adr"; fi
+done < <(grep -ohE 'ADR-[0-9]+' docs/*.md AGENTS.md | sort -u)
+
+if log=$(python3 docs/tooling/check_calm.py docs 2>&1); then pass; else fail "the architecture is valid and its pages are up to date" "$log"; fi
+
+[ "$failed" = 0 ] || { echo "$failed of $count unit tests failed" >&2; exit 1; }
+echo "OK    $count unit tests"

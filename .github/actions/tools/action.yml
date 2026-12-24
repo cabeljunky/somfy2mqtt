@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+name: Install tools
+description: Install the command-line tools pinned in scripts/tools.txt and the Rust of rust-toolchain.toml, and use the settings of the repository
+inputs:
+  env-file:
+    description: Contents of .env (repository variable ENV_FILE)
+    default: ""
+  rust:
+    description: Also install Rust, and cache the cargo downloads and builds
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Settings
+      shell: bash
+      env:
+        ENV_FILE: ${{ inputs.env-file }}
+      run: if [ -n "$ENV_FILE" ]; then printf '%s\n' "$ENV_FILE" > .env; fi
+    - name: Cache tools
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/bin
+        key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/tools.txt') }}
+    - name: Install pinned tools
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: scripts/tools.sh install --pinned
+    - name: Add to PATH
+      shell: bash
+      run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+    # rustup is on the runners; it installs the version, components and targets of rust-toolchain.toml. The mirrors of .env:
+    # RUSTUP_DIST_SERVER for rustup, CARGO_REGISTRY_MIRROR for the crates (as in the devcontainer and the Containerfile)
+    - name: Rust
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        eval "$(bash -c '. scripts/lib.sh; printf "dist=%q mirror=%q\n" "${RUSTUP_DIST_SERVER:-}" "${CARGO_REGISTRY_MIRROR:-}"')"
+        if [ -n "$mirror" ]; then
+          mkdir -p ~/.cargo
+          printf '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nregistry = "%s"\n' "$mirror" >> ~/.cargo/config.toml
+        fi
+        if [ -n "$dist" ]; then export RUSTUP_DIST_SERVER=$dist; fi
+        rustup toolchain install && rustc --version
+    - name: Cache cargo
+      if: inputs.rust == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-

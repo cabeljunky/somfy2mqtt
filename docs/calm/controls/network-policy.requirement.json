@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://somfy2mqtt.invalid/calm/controls/network-policy.requirement.json",
+  "title": "Only the traffic it needs",
+  "description": "On Kubernetes the pod is only reached on its web port, and only reaches DNS, the MQTT broker, the OTLP collector and pigpiod.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SM-CTL-006"
+    },
+    "name": {
+      "const": "Only the traffic it needs"
+    },
+    "test": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "test",
+    "decision"
+  ]
+}

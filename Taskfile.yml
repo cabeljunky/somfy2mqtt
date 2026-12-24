@@ -1,0 +1,149 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+# Tasks for this repository: https://taskfile.dev
+#
+#   task --list                  all tasks with a description
+#   task <name> -- <arguments>   arguments after "--" are passed to the script
+#
+# The tasks call the scripts in scripts/ and tests/, which can also be run directly. Settings: .env
+version: "3"
+
+tasks:
+  default:
+    desc: List the tasks
+    silent: true
+    cmds:
+      - task --list
+
+  setup:
+    desc: Create .env from .env.example (keeps an existing .env)
+    cmds:
+      - cp .env.example .env
+    status:
+      - test -f .env
+
+  # --- tools -------------------------------------------------------------------------------
+  tools:check:
+    desc: Show which command-line tools are installed
+    cmds:
+      - scripts/tools.sh check
+
+  tools:install:
+    desc: "Install the missing tools (Mac: Homebrew; Linux: pinned versions). Usage: task tools:install -- [--pinned]"
+    cmds:
+      - scripts/tools.sh install {{.CLI_ARGS}}
+
+  # --- validate ----------------------------------------------------------------------------
+  validate:
+    desc: "Check all files against the standards. Usage: task validate [-- rust|scripts|docker|yaml|workflows|schemas|versions|certs|secrets]"
+    cmds:
+      - scripts/validate.sh {{.CLI_ARGS}}
+
+  # --- tests -------------------------------------------------------------------------------
+  test:
+    desc: All tests that need no container image; seconds after the first build
+    cmds:
+      - task: test:rust
+      - task: test:unit
+      - task: test:chart
+
+  test:rust:
+    desc: The tests of the Rust code, with and without OpenTelemetry
+    cmds:
+      - cargo test --locked
+      - cargo test --locked --no-default-features
+
+  test:unit:
+    desc: Test the scripts and the rules of the repository; takes seconds
+    cmds:
+      - tests/unit.sh
+
+  test:chart:
+    desc: "Test the Helm chart: what it renders, its schema, a release package; needs no Kubernetes"
+    cmds:
+      - tests/chart.sh
+
+  test:binaries:
+    desc: "Start every binary of build/ on a QEMU model of the CPU of its Raspberry Pi, in the devcontainer (after task build -- all)"
+    cmds:
+      - scripts/devcontainer.sh tests/binaries.sh
+
+  test:container:
+    desc: "Test the container image: structure, probes, graceful stop. Usage: task test:container -- [image]"
+    cmds:
+      - tests/container.sh {{.CLI_ARGS}}
+
+  # --- build -------------------------------------------------------------------------------
+  build:
+    desc: "Build the binaries in the devcontainer, as build/somfy2mqtt-<target>. Usage: task build -- [pi|host|all|linux-arm64|linux-armv7|linux-amd64]"
+    cmds:
+      - scripts/devcontainer.sh scripts/build.sh {{.CLI_ARGS}}
+
+  shell:
+    desc: "A shell in the devcontainer, or a command. Usage: task shell [-- <command>]"
+    interactive: true
+    cmds:
+      - scripts/devcontainer.sh {{.CLI_ARGS}}
+
+  image:build:
+    desc: "Build the container image. Usage: task image:build -- [tag] [amd64|arm64|armv7]  (default somfy2mqtt:dev, this machine)"
+    cmds:
+      - scripts/image.sh build {{.CLI_ARGS}}
+
+  image:push:
+    desc: "Push somfy2mqtt:dev to IMAGE_REPOSITORY as <version>-<arch>. Usage: task image:push -- <version>"
+    cmds:
+      - scripts/image.sh push {{.CLI_ARGS}}
+
+  chart:package:
+    desc: "The Helm chart of a release, for the image of IMAGE_REPOSITORY. Usage: task chart:package -- <version>"
+    cmds:
+      - scripts/chart.sh package {{.CLI_ARGS}}
+
+  chart:push:
+    desc: "Push the chart to oci://CHART_REPOSITORY (helm registry login first). Usage: task chart:push -- <version>"
+    cmds:
+      - scripts/chart.sh push {{.CLI_ARGS}}
+
+  # --- versions ----------------------------------------------------------------------------
+  versions:check:
+    desc: Show the pinned and the latest versions
+    cmds:
+      - scripts/versions.sh check
+
+  versions:update:
+    desc: "Update the pinned versions. Usage: task versions:update [-- <rust|debian|pigpio|tools> [version]]"
+    cmds:
+      - scripts/versions.sh update {{.CLI_ARGS}}
+
+  # --- architecture ------------------------------------------------------------------------
+  calm:validate:
+    desc: Check the CALM model of the architecture (docs/architecture.md)
+    cmds:
+      - docs/tooling/validate.sh
+
+  calm:docs:
+    desc: Make the pages and diagrams of the architecture from the CALM model
+    cmds:
+      - docs/tooling/generate.sh
+
+  hooks:
+    desc: "Turn on the Git hook in .githooks: make those pages again when a commit changes the model"
+    cmds:
+      - git config core.hooksPath .githooks
+
+  # --- CI ----------------------------------------------------------------------------------
+  ci:
+    desc: "What GitHub runs, without publishing: validate, test, the binaries and the container image"
+    cmds:
+      - scripts/validate.sh
+      - task: test
+      - scripts/devcontainer.sh scripts/build.sh all
+      - scripts/image.sh build
+      - tests/container.sh
+
+  clean:
+    desc: Remove the build output (build/, target/) and the Docker images of the builds and tests
+    prompt: This removes build/, target/, and the images somfy2mqtt:dev and somfy2mqtt-devcontainer. Continue?
+    cmds:
+      - rm -rf build target
+      - docker image ls -q --filter reference=somfy2mqtt:dev --filter reference=somfy2mqtt-devcontainer | sort -u | xargs docker image rm

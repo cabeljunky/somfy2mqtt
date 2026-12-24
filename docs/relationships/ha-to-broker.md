@@ -1,0 +1,40 @@
+---
+architecture: ../calm/somfy2mqtt.architecture.json
+url-to-local-file-mapping: ../calm/url-mapping.json
+relationship-id: ha-to-broker
+id: "ha-to-broker"
+title: "Ha To Broker"
+---
+
+# Ha To Broker
+
+## Details
+<div class="table-container">
+    <table>
+        <tbody>
+        <tr>
+            <th>Unique Id</th>
+            <td>ha-to-broker</td>
+        </tr>
+        <tr>
+            <th>Description</th>
+            <td>Commands and states, and the discovery.</td>
+        </tr>
+        <tr>
+            <th>Protocol</th>
+            <td>TCP</td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+## Related Nodes
+<p align="center">
+  <img src="_diagrams/ha-to-broker-1.svg" alt="Diagram 1" />
+</p>
+
+## Controls
+_No controls defined._
+
+## Metadata
+<p class="empty-message">No metadata defined.</p>

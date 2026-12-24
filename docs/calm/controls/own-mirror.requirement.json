@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://somfy2mqtt.invalid/calm/controls/own-mirror.requirement.json",
+  "title": "Own registry",
+  "description": "Every base image and the tools can come from our own registry and mirror.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SM-CTL-003"
+    },
+    "name": {
+      "const": "Own registry"
+    },
+    "settings": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "settings",
+    "decision"
+  ]
+}

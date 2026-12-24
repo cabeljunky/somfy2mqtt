@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Keeps the pages of the architecture in step with the model: when a commit changes docs/calm or the tooling, make the pages again
+# and add them to the commit. Other commits are not slowed down.
+#
+# Turn it on once: git config core.hooksPath .githooks
+# Skip it:         git commit --no-verify
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+[ -n "$(git diff --cached --name-only -- docs/calm docs/tooling)" ] || exit 0
+[ -z "$(git diff --name-only -- docs/calm docs/tooling)" ] ||
+  echo "pre-commit: docs/calm or docs/tooling has changes that are not in this commit, but the pages will show them" >&2
+echo "pre-commit: the CALM model changed, so the pages are made again"
+docs/tooling/generate.sh || { echo "pre-commit: no pages. Repair it, or use git commit --no-verify" >&2; exit 1; }
+git add -A -- docs/calm/generated.sha256 docs/index.md docs/_diagrams docs/nodes docs/relationships docs/flows docs/uml

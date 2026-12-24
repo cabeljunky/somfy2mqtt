@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi-Somfy – Login</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f5f7; color: #222;
+           display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    form { background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.1);
+           width: min(320px, 90vw); }
+    h1 { font-size: 1.3rem; margin: 0 0 1rem; }
+    label { display: block; margin-bottom: .4rem; }
+    input { width: 100%; box-sizing: border-box; padding: .55rem; font-size: 1rem; margin-bottom: 1rem;
+            border: 1px solid #bbb; border-radius: 4px; }
+    button { width: 100%; padding: .6rem; font-size: 1rem; border: 0; border-radius: 4px;
+             background: #2d6cdf; color: #fff; cursor: pointer; }
+    .error { color: #b00020; margin: 0 0 1rem; display: none; }
+  </style>
+</head>
+<body>
+  <!-- Relative action keeps a path prefix such as Home Assistant ingress. -->
+  <form method="post" action="login">
+    <h1>Pi-Somfy</h1>
+    <p class="error" id="failed">Wrong password.</p>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" autofocus required>
+    <button type="submit">Log in</button>
+  </form>
+  <script>
+    if (location.search.indexOf("failed") !== -1) {
+      document.getElementById("failed").style.display = "block";
+    }
+  </script>
+</body>
+</html>

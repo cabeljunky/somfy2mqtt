@@ -1,0 +1,31 @@
+somfy2mqtt {{ .Values.image.tag | default .Chart.AppVersion }} runs as {{ include "somfy2mqtt.fullname" . }} in {{ .Release.Namespace }}: {{ include "somfy2mqtt.image" . }}
+
+The web UI:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "somfy2mqtt.fullname" . }} 8080:{{ .Values.service.port }}
+  and open http://localhost:8080
+{{- with .Values.nodeSelector }}
+
+The pod only starts on a node with {{ range $k, $v := . }}{{ $k }}={{ $v }} {{ end }}; label the Pi with the transmitter:
+  kubectl label node <pi>{{ range $k, $v := . }} {{ $k }}={{ $v }}{{ end }}
+{{- end }}
+{{- if not .Values.config.existingSecret }}
+
+The config is the default of the image: set the MQTT server and the shutters in the web UI, or give
+config.existingSecret, a Secret with {{ .Values.config.key }}.
+{{- end }}
+
+The config volume holds the rolling codes, the pairing with the shutters. helm uninstall keeps it
+{{- if not .Values.persistence.config.existingClaim }} ({{ include "somfy2mqtt.fullname" . }}-config){{ end }}: delete it only when the shutters are paired again.
+{{- if and .Values.ingress.enabled }}
+
+The web UI and the REST API have no login, and the Ingress exposes them.
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (include "somfy2mqtt.hostNetwork" .) }}
+
+The pod has the network of the host (hostNetwork): the NetworkPolicy does not apply to it.
+{{- end }}
+{{- if .Values.openbao.enabled }}
+
+The secrets come from OpenBao through the External Secrets Operator: kubectl get externalsecret {{ include "somfy2mqtt.openbaoSecret" . }}.
+The pod starts once they are there. A new value reaches the pod on its next start (kubectl rollout restart).
+{{- end }}

@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Checks the name of the branch and the title of a pull request (tests/names.sh). Its own workflow, so that a new title does not
+# build everything again. The ruleset of main requires it: .github/rulesets/protect-main.json
+name: names
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Branch and title
+        env: # through the environment: the title is text of whoever opened the pull request
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: tests/names.sh "$BRANCH" "$TITLE"

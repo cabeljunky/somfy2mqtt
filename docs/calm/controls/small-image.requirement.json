@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://somfy2mqtt.invalid/calm/controls/small-image.requirement.json",
+  "title": "Nothing extra in the image",
+  "description": "The image has no shell, package manager, libc, compiler or C daemon: only the static binary; it runs as nonroot.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.0/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SM-CTL-005"
+    },
+    "name": {
+      "const": "Nothing extra in the image"
+    },
+    "test": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "test",
+    "decision"
+  ]
+}

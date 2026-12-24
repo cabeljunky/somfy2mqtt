@@ -1,0 +1,270 @@
+# Decisions
+
+The choices behind this repository (architecture decision records, ADR): why it is like this, and what else was possible. The
+[use cases](use-cases.md) have the requirements.
+
+Follow these in every change. To choose something else, add a new ADR at the end, and write "Replaced by ADR-n" at the status of
+the old one. Do not rewrite an old one, so that the reason stays known.
+
+## ADR-1: A drop-in replacement for the Python version
+
+Status: accepted; Amazon Echo is replaced by ADR-19
+
+- **Why:** there are installations of Pi-Somfy (`operateShutters.py`). Their shutters are paired with the rolling codes in
+  `operateShutters.conf`, and Home Assistant knows them by their MQTT topics.
+- **Choice:** the same command-line options, the same `operateShutters.conf`, the same web UI and REST API, the same MQTT topics and
+  Home Assistant discovery. Rolling codes carry over. The Home Assistant custom component stays in Python, in the original project.
+- **Other options:** a new configuration format with a converter; a new API (Home Assistant and the component would break).
+- **Result:** some old choices stay, such as the config format of Python's configparser. Differences are listed in the README.
+
+## ADR-2: One Rust binary, that talks to the GPIO itself
+
+Status: accepted; the local Pi 1-4 is replaced by ADR-15
+
+- **Why:** the Python version needs Python, its packages and the pigpio C library, and uses one thread per part.
+- **Choice:** one binary on tokio. A Raspberry Pi 1-4 sends through `pigpiod` over its socket, so the waveforms keep their timing
+  (DMA) without the C library. A Raspberry Pi 5 uses the GPIO character device (`/dev/gpiochip*`) directly. `GPIOHost` uses
+  `pigpiod` or `rgpiod` on another Pi. Without GPIO (a Mac, CI, `SOMFY_GPIO=none`) commands are logged and nothing is sent.
+- **Other options:** bindings to the pigpio C library (the crates are old, and it cannot run in a container without it); only the
+  character device on every Pi (software timing, less exact on a busy Pi 1-4); a Rust copy of `pigpiod` (none exists).
+- **Result:** a Pi 1-4 still needs `pigpiod`; the container image has it. The tests use fakes of the GPIO and of the radio.
+
+## ADR-3: A distroless container image, built from scratch
+
+Status: accepted; without `pigpiod` since ADR-15; the base (Debian), the platforms and the user (root) are replaced by ADR-20
+
+- **Why:** the image runs privileged on a machine in the house, so it should have as little as possible in it.
+- **Choice:** the `Containerfile` copies only the binary, `pigpiod`, the libraries that `ldd` names, CA certificates and time zones
+  into an empty image: no shell, package manager or compiler. The health check and the entrypoint are the binary itself.
+  `tests/container.sh` checks the files (container-structure-test), starts it, and stops it.
+- **Other options:** a Debian image (a shell and packages that nobody uses); a distroless image of Google (no `pigpiod`, and other
+  libraries than the build).
+- **Result:** no `docker exec sh` for debugging; use `-healthcheck` and the logs. A library that `pigpiod` loads at run time must be
+  added by hand.
+
+## ADR-4: Probes for start, liveness and readiness
+
+Status: accepted
+
+- **Why:** Kubernetes and Docker restart what is not live. A broker that is down is no reason for a restart.
+- **Choice:** `/startupz`, `/livez` (`/healthz`) and `/readyz` on the web server, and `somfy2mqtt -healthcheck [startup|live|ready]`
+  for an image without curl. Live: every part of the service sends heartbeats. Ready: also the MQTT broker, when MQTT is on.
+- **Other options:** one health endpoint (a broker that is down would restart the service again and again).
+- **Result:** every new part registers with `Health`, and says whether it is needed to be ready.
+
+## ADR-5: OpenTelemetry over OTLP/HTTP, optional
+
+Status: accepted
+
+- **Why:** to see what the shutters did, and why, in the tools that the house already uses (Grafana, an OpenTelemetry Collector).
+- **Choice:** metrics, traces and logs over OTLP/HTTP (protobuf or JSON), in the cargo feature `otel` (on by default), off until
+  `[OpenTelemetry]` or `OTEL_EXPORTER_OTLP_ENDPOINT` turns it on. `https://` needs the feature `otel-tls`.
+- **Other options:** gRPC (a larger binary); Prometheus only (no traces or logs).
+- **Result:** the attributes have few values (no shutter ids in a name), so that the metrics stay small.
+
+## ADR-6: Every download can come from your own registry
+
+Status: accepted
+
+- **Why:** some networks have their own registry or no internet.
+- **Choice:** one setting per public registry in `.env` (`REGISTRY_DOCKER_IO`, `REGISTRY_DHI_IO`), with the same names as in the
+  other repositories of the platform, and `GITHUB_MIRROR` for the tools and pigpio.
+- **Result:** one `.env` can be used in all the repositories.
+
+## ADR-7: Bash scripts, started by Task, tested with fakes
+
+Status: accepted
+
+- **Why:** the build is calling other programs. It has to run on a Mac, in the devcontainer and in GitHub Actions.
+- **Choice:** scripts in `scripts/`; `Taskfile.yml` only starts them. Unit tests replace `cargo`, `curl`, `crane`, `docker` and `uname` by
+  fakes, so they take seconds. The Rust code has its tests next to the code (`cargo test`); a container test starts the real image.
+- **Other options:** only testing in GitHub Actions (slow); `cargo xtask` (the tools are not Rust programs).
+- **Result:** the fakes do not notice when Docker or GitHub change. The container test and the build in GitHub Actions do.
+
+## ADR-8: Pin every version, and let GitHub suggest updates
+
+Status: accepted
+
+- **Why:** a build must not change by itself, but old versions are a risk.
+- **Choice:** `rust-toolchain.toml`, `versions.env` (base images by digest, pigpio by commit), `scripts/tools.txt` with checksums and
+  `Cargo.lock`. Every week a workflow opens a pull request; Dependabot does the GitHub Actions and the crates.
+- **Result:** someone has to look at the pull requests. The Containerfile has the same pins as defaults, and a check sees that they agree.
+
+## ADR-9: The devcontainer uses a Docker Hardened Image, and builds the binaries
+
+Status: accepted
+
+- **Why:** everybody needs the same tools, on a base with few vulnerabilities, and the Raspberry Pi binaries need linkers that a Mac
+  does not have.
+- **Choice:** a hardened Debian image, with the tools of `scripts/tools.txt`, the Rust of `rust-toolchain.toml` and the linkers of both
+  Raspberry Pi OS variants, in `compose.yaml`. `task build` runs in it, also from outside (`scripts/devcontainer.sh`), and so does
+  GitHub Actions. Its builds are in `target/linux`, apart from those of the computer. It uses the Docker of your computer.
+- **Other options:** `cross` (an image per target, and Docker in Docker); Docker in the container (needs more rights and has its own
+  storage).
+- **Result:** you need a login for `dhi.io`, or a mirror; GitHub Actions too (`DHI_USERNAME`, `DHI_TOKEN`).
+
+## ADR-10: GPL v3, like the original
+
+Status: accepted; the fauxmo part is gone with ADR-19
+
+- **Why:** this is a port of Pi-Somfy, which is under the GNU GPL v3.
+- **Choice:** the same licence ([LICENSE](../LICENSE)). The Alexa part comes from fauxmo (MIT); its notice stays in `src/alexa.rs`.
+- **Result:** the repository can be public. Do not copy code into it from private repositories of the platform: write it again.
+
+## ADR-11: The architecture is a CALM model, and the pages are made from it
+
+Status: accepted
+
+- **Why:** drawings made by hand are soon wrong, and nothing can check them.
+- **Choice:** one model in FINOS CALM in `docs/calm`, checked by its schemas. `docs/tooling` makes the pages, the same way as in the
+  other repositories of the platform. They are in Git, so that everybody can read them on GitHub.
+- **Other options:** only Mermaid in Markdown (nothing checks that the diagrams agree with each other).
+- **Result:** a change of a part, connection or flow also changes the model. Making the pages needs Docker.
+
+## ADR-12: Rulesets in Git protect main, and a workflow checks the names
+
+Status: accepted
+
+- **Why:** every merge to `main` is a release (ADR-13) that runs in houses. It has to be reviewed and tested, and its name has to
+  say what it is.
+- **Choice:** rulesets of GitHub, kept in `.github/rulesets` so that they are reviewed like code, the same as in the other
+  repositories. `main`: a pull request, one review, all checks, an up-to-date branch, squash merges only, linear history and signed
+  commits; admins may skip the review. Release tags: only GitHub Actions makes them. Names follow Conventional Commits, checked by
+  `tests/names.sh` in a workflow of its own. The ruleset requires one job `checks` that waits for all builds; a pull request that
+  only changes the documentation skips them.
+- **Other options:** classic branch protection (not in a file); a path filter on the workflow (a required check that never runs
+  blocks the merge).
+- **Result:** the files have to be imported by hand after a change. A new job in the build has to be in the `needs` of `checks`.
+
+## ADR-13: Every merge to main is a release, with the version yyyymm-index
+
+Status: accepted; the form of the version is replaced by ADR-14
+
+- **Why:** a tag by hand is forgotten, and a release has to come from code that was reviewed and tested (ADR-12).
+- **Choice:** as in all repositories of the platform: GitHub Actions chooses the version `yyyymm-index` (`scripts/version.sh`) and makes
+  the tag and the release, with the binaries and their checksums, only after all builds and tests. With `IMAGE_REPOSITORY`, the
+  container image gets the same version. The index starts at 1 in every month.
+- **Other options:** semantic versions (`Cargo.toml` has one, but nobody keeps it up to date by hand).
+- **Result:** the version of a release says when, not what changed: the release notes say that. A change of only the
+  documentation is a release too.
+
+## ADR-14: The version is yyyymm.index, and the index starts at 0
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: a dot between the month and the index, in place of the dash of ADR-13, and the first release
+  of a month has index 0.
+- **Choice:** `scripts/version.sh` gives `yyyymm.index`: `202612.0`, then `202612.1`; the ruleset protects the tags `yyyymm.*`. The
+  rest of ADR-13 stays: a release for every merge, made by GitHub Actions after all builds and tests.
+- **Other options:** keep `yyyymm-index` from 1, the same as the other repositories of the platform.
+- **Result:** the tags differ from the other repositories. A container tag has the same version: `202612.0`, `202612.0-arm64`.
+  Tags with a dash do not count for the next index; there were no releases yet.
+
+## ADR-15: Every local Pi uses the GPIO character device, in Rust
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: the GPIO in Rust, without the C daemon `pigpiod`. It had to be built from source for the
+  container image, and pinned and updated apart from the rest.
+- **Choice:** the GPIO character device (`/dev/gpiochip*`, crate `gpiocdev`) on every local Pi, 1 to 5, as before only on the Pi 5. The
+  header chip is found by its label (`pinctrl-rp1`, `pinctrl-bcm2711`, `pinctrl-bcm2835`). The waveform is timed in software; while a
+  frame is sent the thread has real-time priority (SCHED_FIFO 40) when the process may have it (root, or CAP_SYS_NICE).
+  `pigpiod` stays possible when asked for: `SOMFY_GPIO=pigpio`, `PIGPIO_ADDR` / `PIGPIO_PORT`, or `GPIOHost`. The container image has no
+  `pigpiod` any more, and `versions.env` no pigpio.
+- **Other options:** `pigpiod` on a Pi 1-4 (ADR-2: timing by DMA, but a C daemon); the crate `rppal` (also software timing, and a
+  second way to reach the GPIO); a Rust copy of `pigpiod` with DMA (none exists, and a lot of unsafe code).
+- **Result:** on a Pi 1-4 a frame can be a little less exact than with DMA when the Pi is very busy and the process has no real-time
+  priority. Not tested on hardware yet: test a Pi 1-4 with real shutters before a release is used there; with problems, set
+  `SOMFY_GPIO=pigpio`. Installations of the Python version need no `pigpiod` any more.
+
+## ADR-16: Kubernetes through a Helm chart, released with the app
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: run it on Kubernetes with Helm. The plain manifest in `deploy/kubernetes` had to be copied
+  and edited for every registry, node and config.
+- **Choice:** the chart `charts/somfy2mqtt`, in place of `deploy/kubernetes`. Its values have a schema
+  (`values.schema.json`) that refuses unknown values. It is always one pod, replaced with `Recreate`. The config volume cannot be
+  turned off, and `helm uninstall` keeps it (`helm.sh/resource-policy: keep`): it holds the rolling codes. `operateShutters.conf`
+  with the MQTT password comes from a Secret, as the seed of an empty config volume (`SOMFY_CONFIG_SEED`), so the volume, not
+  the Secret, keeps the rolling codes. Every release packages the chart as `<version>.0` (Helm needs three numbers), for the
+  image of that release in `IMAGE_REPOSITORY`. It goes in the GitHub release, and to `oci://CHART_REPOSITORY` (default: the
+  folder of `IMAGE_REPOSITORY` with `/charts`). `helm` is pinned in `tools.txt`.
+- **Other options:** keep the plain manifest (no values, no schema); Kustomize (no package to release, and the same copy and
+  edit per installation); the Secret as the config file itself (the rolling codes would be written to a read-only Secret, or be
+  lost on every change of it).
+- **Result:** `tests/chart.sh` checks what the chart renders, without Kubernetes; a real cluster is not tested. For
+  `kubectl apply` without Helm, `helm template` makes the manifests.
+
+## ADR-17: Secrets and certificates from OpenBao, through the External Secrets Operator
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: on Kubernetes the secrets (`operateShutters.conf` with the MQTT password, the headers of
+  the OTLP collector) and the certificates come from OpenBao, not from Secrets made by hand.
+- **Choice:** the chart makes, with `openbao.enabled`, a `SecretStore` of the External Secrets Operator (`external-secrets.io/v1`,
+  its Vault provider: OpenBao has the same API) with the Kubernetes auth of OpenBao for a ServiceAccount of the release, and
+  `ExternalSecret`s that fill one Secret (config, OTLP headers, CA certificates) and one `kubernetes.io/tls` Secret for the
+  Ingress. The pod uses them as it uses Secrets of your own: the config only as the seed of an empty volume (ADR-16), the CA
+  certificates in `SSL_CERT_DIR`, next to the ones of the image in `SSL_CERT_FILE` (rustls reads both). A `SecretStore` or
+  `ClusterSecretStore` that is already there can be used instead. The operator and OpenBao are not part of the chart.
+- **Other options:** the OpenBao Agent Injector (a sidecar per pod, files only, and annotations that differ per version);
+  the Secrets Store CSI driver (a volume only, no env, and a driver on every node); the app reading OpenBao itself (a token in
+  the pod, and code for one kind of store).
+- **Result:** a new value in OpenBao reaches the pod at its next start. `tests/chart.sh` checks what the chart renders; the
+  operator and OpenBao are not tested. That `SSL_CERT_DIR` is trusted was tried by hand, with a private CA in front of an HTTPS
+  server: without it, `UnknownIssuer`.
+
+## ADR-18: A NetworkPolicy by default
+
+Status: accepted
+
+- **Why:** asked for by the maintainer. The web UI and the REST API have no login, and the pod has the MQTT password.
+- **Choice:** the chart has a NetworkPolicy, on by default: in, only the HTTP port (from everywhere, or from `ingressFrom`); out,
+  only DNS to CoreDNS, the MQTT ports, the port of the OTLP endpoint and of a pigpiod, to anywhere or to `egressTo`. More rules
+  and ports can be added, and it can be turned off.
+- **Other options:** none by default (open to everything, as before); deny all and let every installation add what it needs (it
+  would not start with the defaults).
+- **Result:** a pod with the network of the host (Echo) is not covered: Kubernetes does not apply a NetworkPolicy to it. A
+  `GPIOHost` in the config needs `extraEgressPorts`. The policy needs a network plugin that enforces it; k3s has one.
+
+## ADR-19: No Amazon Echo in somfy2mqtt: Home Assistant does it
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: not needed. Home Assistant finds the shutters through MQTT discovery, and its Alexa
+  integration gives them to Echo. The WeMo emulation (`src/alexa.rs`, from fauxmo) needed the network of the host, multicast
+  and a port per shutter, which a container, Kubernetes and a NetworkPolicy (ADR-18) do not like.
+- **Choice:** the Alexa module is gone, and with it the `echo` option of the chart and `-e` in `start.sh`. `-echo` / `-e` is
+  still accepted, so the command lines and services of the Python version keep starting (ADR-1), but it does nothing and says
+  so. A one-shot command with only `-echo` no longer waits. The REST API keeps `nameChanged`; only the web UI no longer explains
+  the renaming of an Echo device.
+- **Other options:** keep it (more code and the network of the host, for what Home Assistant already does); drop `-echo` as
+  well (installations that start with `-e` would stop starting).
+- **Result:** this replaces the part of ADR-1 about Amazon Echo; the fauxmo notice of ADR-10 and the Echo of ADR-18 no longer
+  apply. Who used Echo directly needs Home Assistant with MQTT (`-mqtt`) and its Alexa integration.
+
+## ADR-20: The image is Alpine, static, distroless and nonroot, for every Raspberry Pi 2 to 5
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: Alpine images, distroless and nonroot like the Docker Hardened Images, that run on a
+  Raspberry Pi 2, 3, 4 and 5. The image was Debian, ran as root, and had no arm/v7: a Pi 2, or any Pi with the 32-bit Raspberry
+  Pi OS, could not run it.
+- **Choice:** the build stage is `rust:alpine` and the root filesystem `alpine` (`BASE_RUST`, `BASE_ALPINE`), both on the
+  platform of the build machine: the binary is static (musl) and cross-compiled for the image (`scripts/image-build.sh`),
+  linked by `rust-lld`, with clang and an Alpine sysroot of that platform for C (the `otel-tls` feature). The final stage is
+  `FROM scratch`: the binary, CA certificates, time zones and the users root and nonroot; it runs as `65532:65532`, the user
+  of the Docker Hardened Images. Images for `linux/amd64`, `linux/arm64` and `linux/arm/v7` (Pi 2 and newer, 32-bit OS), each
+  `<version>-<arch>`, and `<version>` for all three. somfy2mqtt no longer needs root: the local GPIO needs access to
+  `/dev/gpiochip*`, which the group of the device gives; it stops at the start when it cannot write its config, and sends no
+  frame whose rolling code it could not save. In compose and the chart: privileged for the devices of the host, the group of
+  the devices, a read-only root filesystem, and port 80 through `net.ipv4.ip_unprivileged_port_start`.
+- **Other options:** the Docker Hardened Images (no `linux/arm/v7`: no Pi 2, no 32-bit OS); Debian as before (larger, glibc,
+  root); building each platform on that platform (`rust:alpine` has no arm/v7, and emulation is slow); a device plugin
+  instead of privileged (one more component on every node).
+- **Result:** the image is about 9 MB instead of 15 MB. Without root there is no real-time priority while sending (ADR-15): a
+  frame can be a little less exact on a busy Pi; run it as `0:0`, or use `SOMFY_GPIO=pigpio`, when that is a problem. A folder
+  of an older installation belongs to root: `chown -R 65532:65532` it once, or somfy2mqtt does not start. The arm/v7 image is
+  tested with QEMU (`BINFMT`), not on a real Pi. This replaces the Debian base, the platforms and root of ADR-3; somfy2mqtt
+  without root is a change from the Python version (ADR-1), which needed `sudo`.

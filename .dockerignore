@@ -1,0 +1,11 @@
+# only what the Containerfile copies. operateShutters.conf holds credentials and must never be sent, and target/ is large.
+# The devcontainer has its own list: .devcontainer/Dockerfile.dockerignore
+*
+!Cargo.toml
+!Cargo.lock
+!src
+!scripts/image-build.sh
+!certs/ca/*.crt
+!certs/ca/README.md
+!defaultConfig.conf
+!html

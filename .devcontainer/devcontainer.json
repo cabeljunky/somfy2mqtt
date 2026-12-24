@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/devcontainers/spec/main/schemas/devContainer.schema.json",
+  "name": "somfy2mqtt",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "devcontainer",
+  "runServices": ["devcontainer"],
+  "workspaceFolder": "/workspaces/somfy2mqtt",
+  "remoteUser": "vscode",
+  "postStartCommand": "sudo chgrp docker /var/run/docker.sock; task tools:check",
+  "postCreateCommand": "cargo fetch --locked",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "redhat.vscode-yaml",
+        "timonwong.shellcheck",
+        "task.vscode-task",
+        "exiasr.hadolint",
+        "github.vscode-github-actions",
+        "docker.docker"
+      ],
+      "settings": {
+        "rust-analyzer.check.command": "clippy",
+        "shellcheck.customArgs": ["--rcfile=validation/shellcheckrc"],
+        "hadolint.cliOptions": ["--config", "validation/hadolint.yaml"]
+      }
+    }
+  }
+}

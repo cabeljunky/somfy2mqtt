@@ -1,0 +1,93 @@
+schemaVersion: "2.0.0"
+
+commandTests:
+  - name: "the binary runs: static, no libc needed"
+    command: "/opt/somfy/somfy2mqtt"
+    args: ["-h"]
+    expectedOutput:
+      - "(?m)^operate Somfy Shutters\\.$"
+    exitCode: 0
+  - name: "health check fails without a running instance"
+    command: "/opt/somfy/somfy2mqtt"
+    args: ["-healthcheck"]
+    exitCode: 1
+
+fileExistenceTests:
+  - name: "application binary"
+    path: "/opt/somfy/somfy2mqtt"
+    shouldExist: true
+    isExecutableBy: "other"
+    uid: 0
+  - name: "the config belongs to nonroot, and only nonroot reads it (the MQTT password)"
+    path: "/opt/somfy/config/operateShutters.conf"
+    shouldExist: true
+    uid: 65532
+    gid: 65532
+    permissions: "-rw-------"
+  - name: "the log volume belongs to nonroot"
+    path: "/opt/somfy/log"
+    shouldExist: true
+    uid: 65532
+    gid: 65532
+  - name: "no libc or loader: the binary is static"
+    path: "/lib"
+    shouldExist: false
+  - name: "CA certificates"
+    path: "/etc/ssl/certs/ca-certificates.crt"
+    shouldExist: true
+  - name: "web UI"
+    path: "/opt/somfy/html/index.html"
+    shouldExist: true
+  - name: "login page"
+    path: "/opt/somfy/html/error.html"
+    shouldExist: true
+  - name: "default configuration source"
+    path: "/opt/somfy/defaultConfig.conf"
+    shouldExist: true
+  - name: "seeded configuration"
+    path: "/opt/somfy/config/operateShutters.conf"
+    shouldExist: true
+  - name: "seed of the configuration, for an empty volume (Kubernetes)"
+    path: "/opt/somfy/operateShutters.seed.conf"
+    shouldExist: true
+  - name: "no pigpio daemon: the GPIO is driven in Rust"
+    path: "/usr/local/bin/pigpiod"
+    shouldExist: false
+  - name: "no pigpio C library"
+    path: "/usr/local/lib/libpigpio.so.1"
+    shouldExist: false
+  - name: "time zone database"
+    path: "/usr/share/zoneinfo/Europe/Amsterdam"
+    shouldExist: true
+  - name: "shell is absent from runtime"
+    path: "/bin/sh"
+    shouldExist: false
+  - name: "package manager is absent from runtime"
+    path: "/sbin/apk"
+    shouldExist: false
+  - name: "compiler is absent from runtime"
+    path: "/usr/bin/gcc"
+    shouldExist: false
+
+fileContentTests:
+  - name: "the users of the Docker Hardened Images: root and nonroot"
+    path: "/etc/passwd"
+    expectedContents: ["(?m)^root:x:0:0:", "(?m)^nonroot:x:65532:65532:"]
+  - name: "seeded configuration logs to the log volume"
+    path: "/opt/somfy/config/operateShutters.conf"
+    expectedContents: ["(?m)^LogLocation = /opt/somfy/log/$"]
+  - name: "the seed logs to the log volume"
+    path: "/opt/somfy/operateShutters.seed.conf"
+    expectedContents: ["(?m)^LogLocation = /opt/somfy/log/$"]
+
+metadataTest:
+  user: "65532:65532"
+  entrypoint: ["/opt/somfy/somfy2mqtt", "-a", "-m"]
+  exposedPorts: ["80"]
+  volumes: ["/opt/somfy/config", "/opt/somfy/log"]
+  workdir: "/opt/somfy"
+  envVars:
+    - key: "CONFIG"
+      value: "/opt/somfy/config/operateShutters.conf"
+    - key: "SOMFY_CONFIG_SEED"
+      value: "/opt/somfy/operateShutters.seed.conf"

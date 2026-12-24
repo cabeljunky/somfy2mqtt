@@ -1,0 +1,8 @@
+# only what the Dockerfile of the devcontainer copies
+*
+!certs/ca/*.crt
+!certs/ca/README.md
+!scripts/lib.sh
+!scripts/tools.sh
+!scripts/tools.txt
+!rust-toolchain.toml

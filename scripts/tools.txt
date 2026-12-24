@@ -1,0 +1,21 @@
+# Command-line tools, pinned for the devcontainer and CI (scripts/tools.sh install --pinned).
+# Update with: task versions:update -- tools   (it also writes the checksums)
+# On a Mac, task tools:install uses Homebrew with the formula in the last column.
+#
+# Placeholders in the URL: {version} the tag, {v} without prefix, {arch} amd64|arm64, {xarch} x86_64|aarch64,
+# {carch} x86_64|arm64. Kind: binary (the download is the tool), archive (tar with the tool inside), pip.
+# rustup-init installs Rust; rust-toolchain.toml has the version of Rust itself.
+#
+# name version kind github-repository url sha256-amd64 sha256-arm64 homebrew
+task v3.55.0 archive go-task/task https://github.com/go-task/task/releases/download/{version}/task_linux_{arch}.tar.gz 82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03 6dadcfe592c04b1ac4cbb3175cf4388a61e01359ce699164a2ddf441a50d36db go-task
+yq v4.55.1 binary mikefarah/yq https://github.com/mikefarah/yq/releases/download/{version}/yq_linux_{arch} 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9 yq
+jq jq-1.8.2 binary jqlang/jq https://github.com/jqlang/jq/releases/download/{version}/jq-linux-{arch} b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f 8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309 jq
+shellcheck v0.12.0 archive koalaman/shellcheck https://github.com/koalaman/shellcheck/releases/download/{version}/shellcheck-{version}.linux.{xarch}.tar.xz 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754 ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491 shellcheck
+hadolint v2.17.0 binary hadolint/hadolint https://github.com/hadolint/hadolint/releases/download/{version}/hadolint-linux-{carch} f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3 10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf hadolint
+actionlint v1.7.12 archive rhysd/actionlint https://github.com/rhysd/actionlint/releases/download/{version}/actionlint_{v}_linux_{arch}.tar.gz 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 actionlint
+yamllint v1.38.0 pip adrienverge/yamllint yamllint=={v} - - yamllint
+crane v0.22.1 archive google/go-containerregistry https://github.com/google/go-containerregistry/releases/download/{version}/go-containerregistry_Linux_{carch}.tar.gz 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0 898c0cff975f898a33e8c4580bdafb0e7c02c7faa33374e946762f97c4ab7110 crane
+docker-buildx v0.39.1 binary docker/buildx https://github.com/docker/buildx/releases/download/{version}/buildx-{version}.linux-{arch} 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4 05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8 docker-buildx
+container-structure-test v1.22.1 binary GoogleContainerTools/container-structure-test https://github.com/GoogleContainerTools/container-structure-test/releases/download/{version}/container-structure-test-linux-{arch} fa35e89512a8978585f76cf41397956d2e3a30c62c2ad3fb857b1597074d14ca 801826ed107222120eb6df8c143b7de752cfebbe3aebfeea576e7098486917c2 container-structure-test
+rustup-init 1.29.4 binary rust-lang/rustup https://static.rust-lang.org/rustup/archive/{v}/{xarch}-unknown-linux-gnu/rustup-init dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125 rustup
+helm v4.3.3 archive helm/helm https://get.helm.sh/helm-{version}-linux-{arch}.tar.gz 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656 4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637 helm

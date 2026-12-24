@@ -1,0 +1,1269 @@
+{
+  "$schema": "https://calm.finos.org/release/1.0/meta/calm.json",
+  "unique-id": "somfy2mqtt-architecture",
+  "name": "somfy2mqtt",
+  "description": "Somfy RTS shutters on a Raspberry Pi, from the web UI, MQTT / Home Assistant (and through it Amazon Echo), a schedule and the command line; and how it is built and released.",
+  "metadata": {
+    "version": "1.0.0",
+    "calm-version": "1.0",
+    "use-cases": "docs/use-cases.md",
+    "decisions": "docs/decisions.md"
+  },
+  "nodes": [
+    {
+      "unique-id": "resident",
+      "node-type": "actor",
+      "name": "Resident",
+      "description": "Moves the shutters: in a browser, with Home Assistant, Echo or a remote."
+    },
+    {
+      "unique-id": "maintainer",
+      "node-type": "actor",
+      "name": "Maintainer",
+      "description": "Changes the code, builds it and merges pull requests."
+    },
+    {
+      "unique-id": "somfy2mqtt",
+      "node-type": "system",
+      "name": "somfy2mqtt",
+      "description": "The service on a Raspberry Pi, or in a container next to one.",
+      "metadata": {
+        "source": "src/"
+      }
+    },
+    {
+      "unique-id": "cli",
+      "node-type": "component",
+      "name": "Command line",
+      "description": "One-shot commands such as -up, and the options that start the service.",
+      "metadata": {
+        "source": "src/main.rs"
+      }
+    },
+    {
+      "unique-id": "web-server",
+      "node-type": "service",
+      "name": "Web server",
+      "description": "The web UI, the REST API /cmd/... and the probes.",
+      "metadata": {
+        "source": "src/webserver.rs, html/"
+      }
+    },
+    {
+      "unique-id": "mqtt-client",
+      "node-type": "component",
+      "name": "MQTT client",
+      "description": "Commands from MQTT, positions to MQTT, Home Assistant discovery.",
+      "metadata": {
+        "source": "src/mqtt.rs"
+      }
+    },
+    {
+      "unique-id": "scheduler",
+      "node-type": "component",
+      "name": "Scheduler",
+      "description": "Moves shutters at a time, or at sunrise or sunset.",
+      "metadata": {
+        "source": "src/scheduler.rs, src/sun.rs"
+      }
+    },
+    {
+      "unique-id": "receiver",
+      "node-type": "component",
+      "name": "Receiver",
+      "description": "Decodes the frames of physical remotes.",
+      "metadata": {
+        "source": "src/receiver.rs, src/rts.rs"
+      }
+    },
+    {
+      "unique-id": "shutter-model",
+      "node-type": "component",
+      "name": "Shutters",
+      "description": "Rolling codes, the position from the travel times, one command at a time.",
+      "metadata": {
+        "source": "src/shutter.rs"
+      }
+    },
+    {
+      "unique-id": "rf-transmitter",
+      "node-type": "component",
+      "name": "Transmitter",
+      "description": "Makes the RTS frame and its waveform, for a raw 433 MHz module or a CC1101.",
+      "metadata": {
+        "source": "src/rf/, src/rts.rs"
+      }
+    },
+    {
+      "unique-id": "health",
+      "node-type": "component",
+      "name": "Health",
+      "description": "Heartbeats of every part, for start, liveness and readiness.",
+      "metadata": {
+        "source": "src/health.rs"
+      }
+    },
+    {
+      "unique-id": "telemetry",
+      "node-type": "component",
+      "name": "Telemetry",
+      "description": "Metrics, traces and logs over OTLP/HTTP, when it is on.",
+      "metadata": {
+        "source": "src/telemetry.rs"
+      }
+    },
+    {
+      "unique-id": "config-file",
+      "node-type": "data-asset",
+      "name": "operateShutters.conf",
+      "description": "The shutters, their rolling codes and positions, the schedule and the settings. Has secrets.",
+      "metadata": {
+        "source": "defaultConfig.conf"
+      }
+    },
+    {
+      "unique-id": "gpio",
+      "node-type": "service",
+      "name": "GPIO",
+      "description": "The GPIO character device of the local Pi, in Rust (any Pi); or pigpiod / rgpiod, when asked for.",
+      "metadata": {
+        "source": "src/gpio/"
+      }
+    },
+    {
+      "unique-id": "shutters",
+      "node-type": "system",
+      "name": "Somfy RTS shutters",
+      "description": "Motors that take 433.42 MHz RTS frames with a rolling code."
+    },
+    {
+      "unique-id": "remotes",
+      "node-type": "system",
+      "name": "Somfy remotes",
+      "description": "The physical remotes of the shutters."
+    },
+    {
+      "unique-id": "home-assistant",
+      "node-type": "system",
+      "name": "Home Assistant",
+      "description": "Home automation; finds the shutters by MQTT discovery."
+    },
+    {
+      "unique-id": "mqtt-broker",
+      "node-type": "service",
+      "name": "MQTT broker",
+      "description": "Such as Mosquitto."
+    },
+    {
+      "unique-id": "echo",
+      "node-type": "system",
+      "name": "Amazon Echo",
+      "description": "Switches the shutters by voice, through the Alexa integration of Home Assistant (ADR-19)."
+    },
+    {
+      "unique-id": "otel-collector",
+      "node-type": "service",
+      "name": "OpenTelemetry Collector",
+      "description": "Or Grafana Alloy, Jaeger, SigNoz: takes OTLP over HTTP."
+    },
+    {
+      "unique-id": "openbao",
+      "node-type": "service",
+      "name": "OpenBao",
+      "description": "Or Vault: the config with the MQTT password, the OTLP headers and certificates, when asked for; read by the External Secrets Operator.",
+      "metadata": {
+        "source": "charts/somfy2mqtt/templates/openbao.yaml"
+      }
+    },
+    {
+      "unique-id": "orchestrator",
+      "node-type": "system",
+      "name": "Docker, or Kubernetes with Helm",
+      "description": "Runs the container image (compose, or the Helm chart on Kubernetes), and restarts it when it is not live.",
+      "metadata": {
+        "source": "compose.yaml, charts/somfy2mqtt/"
+      }
+    },
+    {
+      "unique-id": "build-system",
+      "node-type": "system",
+      "name": "Build system",
+      "description": "This repository: scripts that run on a computer, in the devcontainer and in GitHub Actions.",
+      "metadata": {
+        "source": "Taskfile.yml, scripts/"
+      }
+    },
+    {
+      "unique-id": "scripts",
+      "node-type": "component",
+      "name": "Scripts",
+      "description": "task build, image, versions: they start cargo and Docker.",
+      "metadata": {
+        "source": "scripts/"
+      }
+    },
+    {
+      "unique-id": "checks",
+      "node-type": "component",
+      "name": "Checks and tests",
+      "description": "task validate, task test, task test:container.",
+      "metadata": {
+        "source": "scripts/validate.sh, tests/"
+      }
+    },
+    {
+      "unique-id": "devcontainer",
+      "node-type": "service",
+      "name": "Devcontainer",
+      "description": "A Docker Hardened Image with Rust, the linkers of the Raspberry Pi and the tools.",
+      "metadata": {
+        "source": ".devcontainer/, compose.yaml"
+      }
+    },
+    {
+      "unique-id": "version-pins",
+      "node-type": "data-asset",
+      "name": "Pinned versions",
+      "description": "Rust, the base images (Alpine), QEMU for the arm/v7 test, and the tools.",
+      "metadata": {
+        "source": "rust-toolchain.toml, versions.env, scripts/tools.txt"
+      }
+    },
+    {
+      "unique-id": "binaries",
+      "node-type": "data-asset",
+      "name": "Binaries",
+      "description": "build/somfy2mqtt-*: generic for arm64, armv7 and amd64, and for the CPU of a Pi 3, 4 and 5.",
+      "metadata": {
+        "source": "build/"
+      }
+    },
+    {
+      "unique-id": "container-image",
+      "node-type": "data-asset",
+      "name": "Container image",
+      "description": "Alpine, static, distroless and nonroot: linux/amd64, linux/arm64 and linux/arm/v7 (every Pi 2 to 5).",
+      "metadata": {
+        "source": "Containerfile"
+      }
+    },
+    {
+      "unique-id": "github-actions",
+      "node-type": "service",
+      "name": "GitHub Actions",
+      "description": "Checks every pull request, builds and tests, and releases every merge.",
+      "metadata": {
+        "source": ".github/workflows/"
+      }
+    },
+    {
+      "unique-id": "registry",
+      "node-type": "service",
+      "name": "Registry",
+      "description": "IMAGE_REPOSITORY, such as ghcr.io; and the mirrors of .env; also the Helm chart (oci://CHART_REPOSITORY)."
+    },
+    {
+      "unique-id": "github-releases",
+      "node-type": "service",
+      "name": "GitHub releases",
+      "description": "A release yyyymm.index with the binaries, per merge, and the Helm chart."
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "system-parts",
+      "description": "What the service consists of.",
+      "relationship-type": {
+        "composed-of": {
+          "container": "somfy2mqtt",
+          "nodes": [
+            "cli",
+            "web-server",
+            "mqtt-client",
+            "scheduler",
+            "receiver",
+            "shutter-model",
+            "rf-transmitter",
+            "health",
+            "telemetry",
+            "config-file"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "build-system-parts",
+      "description": "What the build consists of.",
+      "relationship-type": {
+        "composed-of": {
+          "container": "build-system",
+          "nodes": [
+            "scripts",
+            "checks",
+            "devcontainer",
+            "version-pins"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-runs-image",
+      "description": "Runs the service from the image.",
+      "relationship-type": {
+        "deployed-in": {
+          "container": "orchestrator",
+          "nodes": [
+            "somfy2mqtt"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "resident-uses-web",
+      "description": "Opens the web UI, or calls /cmd/... from another program.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "resident",
+          "nodes": [
+            "web-server"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "resident-uses-ha",
+      "description": "Moves a shutter in Home Assistant.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "resident",
+          "nodes": [
+            "home-assistant"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "resident-uses-echo",
+      "description": "Alexa, open the living room.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "resident",
+          "nodes": [
+            "echo"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "resident-uses-cli",
+      "description": "somfy2mqtt Living -up",
+      "relationship-type": {
+        "interacts": {
+          "actor": "resident",
+          "nodes": [
+            "cli"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "resident-presses-remote",
+      "description": "Presses a button.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "resident",
+          "nodes": [
+            "remotes"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "maintainer-builds",
+      "description": "task build, task image:build",
+      "relationship-type": {
+        "interacts": {
+          "actor": "maintainer",
+          "nodes": [
+            "scripts"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "maintainer-checks",
+      "description": "task validate, task test",
+      "relationship-type": {
+        "interacts": {
+          "actor": "maintainer",
+          "nodes": [
+            "checks"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "maintainer-merges",
+      "description": "Opens and merges a pull request.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "maintainer",
+          "nodes": [
+            "github-actions"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "web-to-shutter",
+      "description": "Up, down, stop, a position; add and change shutters.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "web-server"
+          },
+          "destination": {
+            "node": "shutter-model"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "cli-to-shutter",
+      "description": "A one-shot command.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "cli"
+          },
+          "destination": {
+            "node": "shutter-model"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "mqtt-to-shutter",
+      "description": "Commands from MQTT; positions back.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "mqtt-client"
+          },
+          "destination": {
+            "node": "shutter-model"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "scheduler-to-shutter",
+      "description": "The actions that are due.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "scheduler"
+          },
+          "destination": {
+            "node": "shutter-model"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "receiver-to-shutter",
+      "description": "A press of a known remote: the new position, nothing is sent.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "receiver"
+          },
+          "destination": {
+            "node": "shutter-model"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "shutter-uses-config",
+      "description": "Reads and writes the rolling code and the position, before the frame is sent.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "shutter-model"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "shutter-to-rf",
+      "description": "Sends a command with the next rolling code.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "shutter-model"
+          },
+          "destination": {
+            "node": "rf-transmitter"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rf-to-gpio",
+      "description": "The waveform: the GPIO character device, or the pigpiod socket.",
+      "protocol": "TCP",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "rf-transmitter"
+          },
+          "destination": {
+            "node": "gpio"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "gpio-to-shutters",
+      "description": "RTS frames at 433.42 MHz.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "gpio"
+          },
+          "destination": {
+            "node": "shutters"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "remotes-to-receiver",
+      "description": "RTS frames at 433.42 MHz, through a receiver on RXGPIO.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "remotes"
+          },
+          "destination": {
+            "node": "receiver"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "ha-to-broker",
+      "description": "Commands and states, and the discovery.",
+      "protocol": "TCP",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "home-assistant"
+          },
+          "destination": {
+            "node": "mqtt-broker"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "mqtt-client-to-broker",
+      "description": "Subscribes to the commands, publishes the positions, availability and discovery.",
+      "protocol": "TCP",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "mqtt-client"
+          },
+          "destination": {
+            "node": "mqtt-broker"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-probes",
+      "description": "GET /startupz, /livez, /readyz; or -healthcheck in the image.",
+      "protocol": "HTTP",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "web-server"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "web-asks-health",
+      "description": "Is every part started, live and ready?",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "web-server"
+          },
+          "destination": {
+            "node": "health"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "telemetry-to-collector",
+      "description": "OTLP over HTTP: metrics, traces and logs.",
+      "protocol": "HTTP",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "telemetry"
+          },
+          "destination": {
+            "node": "otel-collector"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-pulls-image",
+      "description": "Pulls the image of a release.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "registry"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "scripts-use-devcontainer",
+      "description": "task build runs cargo in the devcontainer.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "scripts"
+          },
+          "destination": {
+            "node": "devcontainer"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "devcontainer-makes-binaries",
+      "description": "cargo build for each Rust target.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "devcontainer"
+          },
+          "destination": {
+            "node": "binaries"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "scripts-build-image",
+      "description": "docker build of the Containerfile, with the pinned bases.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "scripts"
+          },
+          "destination": {
+            "node": "container-image"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "checks-read-pins",
+      "description": "Every version is pinned, and the same everywhere.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "checks"
+          },
+          "destination": {
+            "node": "version-pins"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-run-checks",
+      "description": "validate, the unit tests and the Rust tests.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "checks"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-use-devcontainer",
+      "description": "Builds the binaries in the devcontainer.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "devcontainer"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-test-image",
+      "description": "Builds the image for amd64 and arm64, and starts it.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "container-image"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-push-image",
+      "description": "With IMAGE_REPOSITORY: the image of the release.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "registry"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "actions-release",
+      "description": "Tags the commit; the binaries and SHA256SUMS.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "github-actions"
+          },
+          "destination": {
+            "node": "github-releases"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-reads-openbao",
+      "description": "The External Secrets Operator reads the secrets and certificates into Secrets of the release, with the Kubernetes auth of OpenBao.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "openbao"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "echo-to-home-assistant",
+      "description": "The Alexa integration of Home Assistant: the covers that MQTT discovery made.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "echo"
+          },
+          "destination": {
+            "node": "home-assistant"
+          }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "pinned-versions": {
+      "description": "Rust, the base images, the tools and the crates have a fixed version; images by digest, downloads by checksum.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/pinned-versions.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-001",
+            "name": "Pinned versions",
+            "description": "Rust, the base images, the tools and the crates have a fixed version; images by digest, downloads by checksum.",
+            "pins": [
+              "rust-toolchain.toml",
+              "versions.env",
+              "scripts/tools.txt",
+              "Cargo.lock"
+            ],
+            "check": "task validate -- versions",
+            "decision": "ADR-8"
+          }
+        }
+      ]
+    },
+    "no-private-data": {
+      "description": "operateShutters.conf has the rolling codes and the MQTT password: it is never in Git or in a build context.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/no-private-data.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-002",
+            "name": "No secrets in Git or an image",
+            "description": "operateShutters.conf has the rolling codes and the MQTT password: it is never in Git or in a build context.",
+            "check": "task validate -- secrets",
+            "decision": "ADR-3"
+          }
+        }
+      ]
+    },
+    "own-mirror": {
+      "description": "Every base image and the tools can come from our own registry and mirror.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/own-mirror.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-003",
+            "name": "Own registry",
+            "description": "Every base image and the tools can come from our own registry and mirror.",
+            "settings": "REGISTRY_<HOST> and GITHUB_MIRROR in .env",
+            "decision": "ADR-6"
+          }
+        }
+      ]
+    },
+    "tested-images": {
+      "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/tested-images.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-004",
+            "name": "Started before it is published",
+            "description": "GitHub Actions starts the image on amd64 and arm64, checks the probes and stops it, before it is published.",
+            "test": "tests/container.sh",
+            "decision": "ADR-4"
+          }
+        }
+      ]
+    },
+    "small-image": {
+      "description": "The image has no shell, package manager, libc, compiler or C daemon: only the static binary; it runs as nonroot.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/small-image.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-005",
+            "name": "Nothing extra in the image",
+            "description": "The image has no shell, package manager, libc, compiler or C daemon: only the static binary; it runs as nonroot.",
+            "test": "tests/container-structure-test.yaml",
+            "decision": "ADR-20"
+          }
+        }
+      ]
+    },
+    "network-policy": {
+      "description": "On Kubernetes the pod is only reached on its web port, and only reaches DNS, the MQTT broker, the OTLP collector and pigpiod.",
+      "requirements": [
+        {
+          "requirement-url": "https://somfy2mqtt.invalid/calm/controls/network-policy.requirement.json",
+          "config": {
+            "control-id": "SM-CTL-006",
+            "name": "Only the traffic it needs",
+            "description": "On Kubernetes the pod is only reached on its web port, and only reaches DNS, the MQTT broker, the OTLP collector and pigpiod.",
+            "test": "tests/chart.sh",
+            "decision": "ADR-18"
+          }
+        }
+      ]
+    }
+  },
+  "flows": [
+    {
+      "unique-id": "flow-web-command",
+      "name": "Move a shutter from the web UI",
+      "description": "The same for the REST API and the command line.",
+      "metadata": {
+        "use-cases": [
+          "UC-1",
+          "UC-6"
+        ],
+        "decisions": [
+          "ADR-1",
+          "ADR-2",
+          "ADR-15"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "resident-uses-web",
+          "sequence-number": 1,
+          "description": "Up"
+        },
+        {
+          "relationship-unique-id": "web-to-shutter",
+          "sequence-number": 2,
+          "description": "Up for this shutter"
+        },
+        {
+          "relationship-unique-id": "shutter-uses-config",
+          "sequence-number": 3,
+          "description": "Write the next rolling code first"
+        },
+        {
+          "relationship-unique-id": "shutter-to-rf",
+          "sequence-number": 4,
+          "description": "The frame"
+        },
+        {
+          "relationship-unique-id": "rf-to-gpio",
+          "sequence-number": 5,
+          "description": "The waveform"
+        },
+        {
+          "relationship-unique-id": "gpio-to-shutters",
+          "sequence-number": 6,
+          "description": "433.42 MHz"
+        },
+        {
+          "relationship-unique-id": "web-to-shutter",
+          "sequence-number": 7,
+          "description": "The position, while it moves",
+          "direction": "destination-to-source"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-home-assistant",
+      "name": "Move a shutter from Home Assistant",
+      "description": "Over MQTT, with discovery.",
+      "metadata": {
+        "use-cases": [
+          "UC-2"
+        ],
+        "decisions": [
+          "ADR-1"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "resident-uses-ha",
+          "sequence-number": 1,
+          "description": "Close"
+        },
+        {
+          "relationship-unique-id": "ha-to-broker",
+          "sequence-number": 2,
+          "description": "The command topic"
+        },
+        {
+          "relationship-unique-id": "mqtt-client-to-broker",
+          "sequence-number": 3,
+          "description": "The command arrives",
+          "direction": "destination-to-source"
+        },
+        {
+          "relationship-unique-id": "mqtt-to-shutter",
+          "sequence-number": 4,
+          "description": "Down"
+        },
+        {
+          "relationship-unique-id": "shutter-to-rf",
+          "sequence-number": 5,
+          "description": "The frame"
+        },
+        {
+          "relationship-unique-id": "rf-to-gpio",
+          "sequence-number": 6,
+          "description": "The waveform"
+        },
+        {
+          "relationship-unique-id": "gpio-to-shutters",
+          "sequence-number": 7,
+          "description": "433.42 MHz"
+        },
+        {
+          "relationship-unique-id": "mqtt-to-shutter",
+          "sequence-number": 8,
+          "description": "The new position",
+          "direction": "destination-to-source"
+        },
+        {
+          "relationship-unique-id": "mqtt-client-to-broker",
+          "sequence-number": 9,
+          "description": "Publish the position"
+        },
+        {
+          "relationship-unique-id": "ha-to-broker",
+          "sequence-number": 10,
+          "description": "Home Assistant shows it",
+          "direction": "destination-to-source"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-remote",
+      "name": "A press on a physical remote",
+      "description": "The shutter moves by itself; somfy2mqtt follows.",
+      "metadata": {
+        "use-cases": [
+          "UC-5"
+        ],
+        "decisions": [
+          "ADR-2",
+          "ADR-15"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "resident-presses-remote",
+          "sequence-number": 1,
+          "description": "Up"
+        },
+        {
+          "relationship-unique-id": "remotes-to-receiver",
+          "sequence-number": 2,
+          "description": "The frame"
+        },
+        {
+          "relationship-unique-id": "receiver-to-shutter",
+          "sequence-number": 3,
+          "description": "Known remote: the shutters that it moves"
+        },
+        {
+          "relationship-unique-id": "mqtt-to-shutter",
+          "sequence-number": 4,
+          "description": "The new position",
+          "direction": "destination-to-source"
+        },
+        {
+          "relationship-unique-id": "mqtt-client-to-broker",
+          "sequence-number": 5,
+          "description": "Publish the position"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-schedule",
+      "name": "A schedule at sunset",
+      "description": "The scheduler plans the events of the day.",
+      "metadata": {
+        "use-cases": [
+          "UC-4"
+        ],
+        "decisions": [
+          "ADR-1"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "scheduler-to-shutter",
+          "sequence-number": 1,
+          "description": "Sunset plus the delay: down"
+        },
+        {
+          "relationship-unique-id": "shutter-uses-config",
+          "sequence-number": 2,
+          "description": "The next rolling code"
+        },
+        {
+          "relationship-unique-id": "shutter-to-rf",
+          "sequence-number": 3,
+          "description": "The frame"
+        },
+        {
+          "relationship-unique-id": "rf-to-gpio",
+          "sequence-number": 4,
+          "description": "The waveform"
+        },
+        {
+          "relationship-unique-id": "gpio-to-shutters",
+          "sequence-number": 5,
+          "description": "433.42 MHz"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-probes",
+      "name": "Run it in a container",
+      "description": "Started, live, ready; restarted only when it hangs.",
+      "metadata": {
+        "use-cases": [
+          "UC-8",
+          "UC-9",
+          "UC-17",
+          "UC-18",
+          "UC-19",
+          "UC-20"
+        ],
+        "decisions": [
+          "ADR-3",
+          "ADR-4",
+          "ADR-5",
+          "ADR-16",
+          "ADR-17",
+          "ADR-18",
+          "ADR-20"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "orchestrator-pulls-image",
+          "sequence-number": 1,
+          "description": "The image of a release"
+        },
+        {
+          "relationship-unique-id": "orchestrator-probes",
+          "sequence-number": 2,
+          "description": "GET /startupz until 200"
+        },
+        {
+          "relationship-unique-id": "web-asks-health",
+          "sequence-number": 3,
+          "description": "Config, GPIO and services started?"
+        },
+        {
+          "relationship-unique-id": "orchestrator-probes",
+          "sequence-number": 4,
+          "description": "GET /livez, /readyz"
+        },
+        {
+          "relationship-unique-id": "web-asks-health",
+          "sequence-number": 5,
+          "description": "Heartbeats, and the broker"
+        },
+        {
+          "relationship-unique-id": "telemetry-to-collector",
+          "sequence-number": 6,
+          "description": "When it is on: what it does"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-build",
+      "name": "Build it for the Raspberry Pi",
+      "description": "Only Docker on the computer.",
+      "metadata": {
+        "use-cases": [
+          "UC-10",
+          "UC-12"
+        ],
+        "decisions": [
+          "ADR-7",
+          "ADR-8",
+          "ADR-9"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "maintainer-checks",
+          "sequence-number": 1,
+          "description": "task validate, task test"
+        },
+        {
+          "relationship-unique-id": "checks-read-pins",
+          "sequence-number": 2,
+          "description": "Versions pinned and the same?"
+        },
+        {
+          "relationship-unique-id": "maintainer-builds",
+          "sequence-number": 3,
+          "description": "task build"
+        },
+        {
+          "relationship-unique-id": "scripts-use-devcontainer",
+          "sequence-number": 4,
+          "description": "Build the image, run cargo in it"
+        },
+        {
+          "relationship-unique-id": "devcontainer-makes-binaries",
+          "sequence-number": 5,
+          "description": "build/somfy2mqtt-* for every Raspberry Pi"
+        }
+      ]
+    },
+    {
+      "unique-id": "flow-release",
+      "name": "A merge is a release",
+      "description": "Only reviewed and tested code.",
+      "metadata": {
+        "use-cases": [
+          "UC-15",
+          "UC-16",
+          "UC-17",
+          "UC-20"
+        ],
+        "decisions": [
+          "ADR-12",
+          "ADR-13",
+          "ADR-14",
+          "ADR-16",
+          "ADR-20"
+        ]
+      },
+      "transitions": [
+        {
+          "relationship-unique-id": "maintainer-merges",
+          "sequence-number": 1,
+          "description": "Pull request"
+        },
+        {
+          "relationship-unique-id": "actions-run-checks",
+          "sequence-number": 2,
+          "description": "validate, names, tests"
+        },
+        {
+          "relationship-unique-id": "actions-use-devcontainer",
+          "sequence-number": 3,
+          "description": "The binaries"
+        },
+        {
+          "relationship-unique-id": "actions-test-image",
+          "sequence-number": 4,
+          "description": "The image, started and stopped"
+        },
+        {
+          "relationship-unique-id": "maintainer-merges",
+          "sequence-number": 5,
+          "description": "Review, then a squash merge"
+        },
+        {
+          "relationship-unique-id": "actions-push-image",
+          "sequence-number": 6,
+          "description": "The image and the chart, with IMAGE_REPOSITORY"
+        },
+        {
+          "relationship-unique-id": "actions-release",
+          "sequence-number": 7,
+          "description": "Tag yyyymm.index, the binaries and the chart"
+        }
+      ]
+    }
+  ],
+  "adrs": [
+    "decisions.md"
+  ]
+}

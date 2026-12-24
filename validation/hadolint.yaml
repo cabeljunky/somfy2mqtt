@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/hadolint/hadolint/master/contrib/hadolint.json
+# hadolint rules (task validate -- docker: hadolint --config validation/hadolint.yaml)
+ignored:
+  - DL3006  # base images are build arguments; versions.env and .env set them
+  - DL3007  # the base of the devcontainer is a tag of DHI that gets security updates
+  - DL3008  # apt versions are not pinned: every build takes the latest security updates
