@@ -271,7 +271,7 @@ Status: accepted; the tags per architecture are replaced by ADR-23
 
 ## ADR-21: The images are published on a GitHub release, from its tag
 
-Status: accepted; the build per architecture and its tags are replaced by ADR-23, "only with IMAGE_REPOSITORY" by ADR-24
+Status: accepted; the build per architecture and its tags are replaced by ADR-23, "only with IMAGE_REPOSITORY" by ADR-24, the build from the tag by ADR-25
 
 - **Why:** asked for by the maintainer: on a release, build and publish the container images. They were pushed by the build of
   a merge, before the release existed, and only that build could publish them.
@@ -305,7 +305,7 @@ Status: accepted
 
 ## ADR-23: One multi-arch image per release, with an SBOM, provenance and a signed VEX
 
-Status: accepted
+Status: accepted; the build and test in the publish workflow are replaced by ADR-25
 
 - **Why:** asked for by the maintainer: one multi-arch build and image, and an SBOM and VEX with the published image, as the
   Docker Hardened Images have. A release had an image per architecture, `<version>-<arch>`, joined into `<version>` after
@@ -356,6 +356,63 @@ Status: accepted
   as private: check its visibility under *Packages* once. Another registry needs `IMAGE_REPOSITORY` in `ENV_FILE`, and
   `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`.
 
+## ADR-25: Build the image once: a release promotes the image that was tested
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: the release and the publish workflow built the image again from the tag, though the
+  build of the merge had already built and tested it. A new build is other bytes than the tested ones, and costs a build and
+  a test more.
+- **Choice:** the build of a merge to `main` makes the image once (`image-build`): the multi-arch build of ADR-23, with
+  SBOM and provenance, pushed to `IMAGE_REPOSITORY` by digest only. `image-test` pulls every platform of exactly that digest
+  and runs `tests/container.sh`. After all tests the job `release` tags it `sha-<commit>` (`scripts/image.sh mark`): only a
+  tested image has that tag. `publish` then promotes and builds nothing: the digest of the build, or that of `sha-<commit>`
+  of the release's commit (`scripts/image.sh resolve`), gets the tag `<version>` and the VEX. A pull request still builds and
+  tests each platform apart, and pushes nothing.
+- **Other options:** build again from the tag (ADR-21, ADR-23: untested bytes); keep the tested image as an artifact of the
+  workflow (three images of about 9 MB between workflows, and none for a release made by hand); push only on a release (the
+  build of the merge has nothing to promote).
+- **Result:** every merge pushes an image by digest, also one whose tests fail: it gets no tag. `sha-<commit>` tags stay in
+  the registry, one per merge. A GitHub release made by hand can only be of a commit that the build of `main` built and
+  tested; for another it fails with a message. The VEX is still attached at the promotion, from `vex.json` of the tag. The
+  chart of the release still runs `IMAGE_REPOSITORY:<version>`.
+  
+## ADR-26: The log also goes to the console, at a level of the config
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: in a container the log is what the process writes to stdout (`docker logs`,
+  `kubectl logs`). The log was only in the file `<LogLocation>/operateShutters.log`, always at DEBUG.
+- **Choice:** every log line goes to stdout as well, in the format of the file; the file stays (ADR-1: installations and
+  tools read it). `LogConsole = False` in `[General]` turns the console off. `LogLevel` chooses the level, with the names of
+  Python: DEBUG, INFO, WARNING or ERROR (also WARN and CRITICAL); DEBUG when absent, as before. The environment variable
+  `SOMFY_LOG_LEVEL` wins over it, also for the lines before the config is read. Libraries still only log warnings and errors.
+  The unformatted start-up messages stay on stderr.
+- **Other options:** only the console in a container (two ways to run, and the file is gone for the tools); stderr for the
+  log (stdout is what a log collector reads first, and stderr is for the start-up messages); a crate such as `env_logger`
+  (another format than the file, and `RUST_LOG` instead of the config of the Python version).
+- **Result:** the log is written twice; on a Pi with an SD card the console of a service goes to the journal. A bad
+  `LogLevel` is logged and the default used. The level also applies to the OpenTelemetry log export.
+
+## ADR-27: A changed config file reloads the service
+
+Status: accepted
+
+- **Why:** asked for by the maintainer: a change of `operateShutters.conf`, by hand, by a ConfigMap or a Secret of
+  Kubernetes, took a restart by hand.
+- **Choice:** a running service (`-a`, `-d`, `-mqtt`) looks at the file every 5 seconds. A change that the process did not
+  make itself reloads it when the file stayed the same for one more look and loads without an error: the service stops
+  gracefully (the moves settle, every rolling code is saved) and starts again in the same process with the same arguments
+  (`exec`: in a container it stays PID 1, the container does not restart). SIGHUP does the same. The process knows the
+  content that it last read or wrote, so its own writes, such as the rolling code before every frame, never reload it. A
+  change that does not load is logged once and not used: the running service goes on.
+- **Other options:** a reload of each part in place (every part keeps the settings of the start: much code, and half-applied
+  settings); inotify (not for every file system and volume of Kubernetes, and another dependency); the modification time
+  (our own writes change it too); exit and let Docker or Kubernetes restart it (a restart count, a back-off, and nothing
+  restarts it without a supervisor).
+- **Result:** a change takes 5 to 10 seconds, and a reload some seconds of no web UI and no MQTT. A change by someone else
+  that our own write took in (both at once) still reloads, from the merged file. One-shot commands do not watch the file.
+
 ## ADR-28: The MQTT discovery follows the current rules of Home Assistant
 
 Status: accepted
@@ -377,4 +434,3 @@ Status: accepted
 - **Result:** entities that Home Assistant already has keep their entity ID and their own names (the `unique_id` stays);
   only a name that was not changed in Home Assistant becomes "Somfy Living Room". New entities get the entity ID of
   `default_entity_id`. The Home Assistant component, which uses the REST API, does not change.
-

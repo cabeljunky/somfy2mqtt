@@ -9,6 +9,7 @@
 //! * [`mqtt`] — MQTT bridge with Home Assistant discovery
 //! * [`webserver`] — REST API and the bundled web UI
 //! * [`receiver`] — CC1101 receiver that tracks physical Somfy remotes
+//! * [`reload`] — a reload when the config file changes
 //! * [`rf`] / [`gpio`] — transmitter backends (raw 433 MHz or CC1101) on top of
 //!   pigpiod, rgpiod (remote Pi) or the Linux GPIO character device (Pi 5)
 
@@ -19,6 +20,7 @@ pub mod ini;
 pub mod logging;
 pub mod mqtt;
 pub mod receiver;
+pub mod reload;
 pub mod rf;
 pub mod rts;
 pub mod scheduler;

@@ -241,11 +241,11 @@ every change.
 ## UC-16: Get a release of every merge
 
 After a merge to `main` I can download the tested binaries, with a version that says from which month it is. And
-every published GitHub release, also one made by hand, gets one multi-arch container image for amd64, arm64 and arm/v7, built
-from its tag, and tested before it gets the tag of the version: on ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of
-`ENV_FILE`. The Helm chart goes next to it.
+every published GitHub release, also one made by hand, gets the one multi-arch container image for amd64, arm64 and arm/v7
+that the build of its commit made and tested: exactly those bytes, promoted to the tag of the version, never built again. On
+ghcr.io of the repository, or in the `IMAGE_REPOSITORY` of `ENV_FILE`. The Helm chart goes next to it.
 
-How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24.
+How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-21, ADR-23, ADR-24, ADR-25.
 
 - `tests/unit.sh`: "the next release is one higher, also after 9"
 - `tests/unit.sh`: "the first release of a month has index 0, other tags do not count"
@@ -256,17 +256,26 @@ How: nothing to do: [Release](versions.md#release). Design: ADR-13, ADR-14, ADR-
 - `tests/unit.sh`: "the test of a release pulls one platform of exactly that image"
 - `tests/unit.sh`: "and tests it as somfy2mqtt:dev"
 - `tests/unit.sh`: "the tested image gets the version as its one tag"
+- `tests/unit.sh`: "a tested image gets the tag of its commit"
+- `tests/unit.sh`: "a mark without a full commit"
+- `tests/unit.sh`: "a release finds the tested image of its commit"
+- `tests/unit.sh`: "by the tag of the commit"
+- `tests/unit.sh`: "no release of a commit that main did not build and test"
 - `tests/unit.sh`: "a tag without a release version"
 - `tests/unit.sh`: "a tag without a digest"
 - `tests/unit.sh`: "in GitHub Actions a release goes to ghcr.io of the repository"
 - `tests/unit.sh`: "an IMAGE_REPOSITORY of .env wins"
 - `tests/unit.sh`: "outside GitHub Actions no registry by itself"
 - `tests/unit.sh`: "the image names the repository of its source, so ghcr.io links its package"
-- `tests/unit.sh`: "only the publish workflow pushes an image"
+- `tests/unit.sh`: "only the build of a merge builds the image of a release"
+- `tests/unit.sh`: "the image of a merge is built once, and only for a merge"
+- `tests/unit.sh`: "every platform of exactly that image is tested, by its digest"
+- `tests/unit.sh`: "only a release after all tests marks the image as tested"
+- `tests/unit.sh`: "the release marks the tested image with its commit"
+- `tests/unit.sh`: "a release promotes the tested image, and builds nothing"
 - `tests/unit.sh`: "a published GitHub release publishes the images"
 - `tests/unit.sh`: "the release of a merge publishes the images, after the release"
-- `tests/unit.sh`: "the images of a release are built from its tag"
-- `tests/unit.sh`: "every platform of the image of a release is tested before it gets its tag"
+- `tests/unit.sh`: "the release of a merge promotes the digest that was tested"
 
 Not tested: the steps in GitHub Actions that make the tag, the release and the push. They only run on `main` and on a release.
 
@@ -376,3 +385,32 @@ How: [Release](versions.md#sbom-provenance-and-vex); statements in `vex.json`. D
 
 Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand,
 with a build into an OCI archive (ADR-23).
+
+## UC-22: Read the log of the container, at the level you choose, and change the config without a restart
+
+The log is on the console, as is the standard for a container (`docker logs`, `kubectl logs`), and still in the log file.
+`LogLevel` in `[General]` (or `SOMFY_LOG_LEVEL`) makes it less: DEBUG, INFO, WARNING or ERROR. A change of
+`operateShutters.conf` reloads the running service within some seconds; its own writes of the rolling codes never do.
+
+How: `LogLevel = INFO`, `LogConsole = False` in [defaultConfig.conf](../defaultConfig.conf); edit the file, or `kill -HUP`.
+Design: ADR-26, ADR-27.
+
+- `src/logging.rs`: "fn log_lines_go_to_the_console_and_the_file"
+- `src/logging.rs`: "fn log_level_drops_what_is_below_it"
+- `src/logging.rs`: "fn log_levels_have_the_python_names"
+- `src/logging.rs`: "fn without_the_console_no_console_lines"
+- `src/config.rs`: "fn log_level_and_console_settings"
+- `src/config.rs`: "fn own_writes_are_no_change_on_disk"
+- `src/config.rs`: "fn a_change_by_someone_else_is_seen"
+- `src/config.rs`: "fn a_change_by_someone_else_that_our_write_took_in_is_still_seen"
+- `src/reload.rs`: "fn own_writes_never_reload"
+- `src/reload.rs`: "fn a_change_that_stays_and_loads_reloads"
+- `src/reload.rs`: "fn a_change_that_does_not_load_is_not_used"
+- `tests/container.sh`: "the log goes to the console"
+- `tests/container.sh`: "a reload starts it again in the same container"
+- `tests/container.sh`: "after the reload it starts"
+
+Not tested here: the reload by a change of the file in a running container (the image has no shell to edit it; the tests of
+`src/reload.rs` cover the watcher, the container test the reload by SIGHUP); a ConfigMap or Secret of Kubernetes, whose
+update can take a minute to reach the pod.
+

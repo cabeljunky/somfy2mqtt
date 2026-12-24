@@ -738,7 +738,7 @@
     },
     {
       "unique-id": "actions-push-image",
-      "description": "One multi-arch image per GitHub release, with SBOM and provenance, by digest; then the tag <version> and the VEX. To ghcr.io of the repository, or IMAGE_REPOSITORY.",
+      "description": "One multi-arch image per merge, with SBOM and provenance, by digest; after all tests sha-<commit>, then the release promotes it to <version> with the VEX. To ghcr.io of the repository, or IMAGE_REPOSITORY.",
       "protocol": "HTTPS",
       "relationship-type": {
         "connects": {
@@ -807,6 +807,34 @@
           },
           "destination": {
             "node": "sigstore"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "somfy2mqtt-watches-config",
+      "description": "Looks at the file every 5 seconds; a change by someone else that loads reloads the service, its own writes never do (ADR-27).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "somfy2mqtt"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-reads-log",
+      "description": "Reads the log from the console (stdout); the same lines go to the log file, at LogLevel (ADR-26).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "somfy2mqtt"
           }
         }
       }
@@ -1235,7 +1263,8 @@
           "ADR-21",
           "ADR-22",
           "ADR-23",
-          "ADR-24"
+          "ADR-24",
+          "ADR-25"
         ]
       },
       "transitions": [
@@ -1272,7 +1301,7 @@
         {
           "relationship-unique-id": "actions-push-image",
           "sequence-number": 7,
-          "description": "One multi-arch image from the tag, tested on every platform, then its tag"
+          "description": "The tested image of the merge, promoted to <version>; nothing built again"
         },
         {
           "relationship-unique-id": "actions-sign-vex",

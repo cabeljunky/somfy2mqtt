@@ -90,6 +90,8 @@ This documentation is generated from the **CALM Architecture-as-Code** model.
 - [Orchestrator Reads Openbao](relationships/orchestrator-reads-openbao.md)
 - [Build System Applies Rulesets](relationships/build-system-applies-rulesets.md)
 - [Actions Sign Vex](relationships/actions-sign-vex.md)
+- [Somfy2mqtt Watches Config](relationships/somfy2mqtt-watches-config.md)
+- [Orchestrator Reads Log](relationships/orchestrator-reads-log.md)
 
 ## Flows
 - [Move a shutter from the web UI](flows/flow-web-command.md)

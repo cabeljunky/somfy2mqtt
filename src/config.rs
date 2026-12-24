@@ -6,9 +6,12 @@
 //! web UI or the transmitter changes (shutters, rolling codes, schedules,
 //! remotes, location) lives in [`ConfigData`] behind a lock.
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use anyhow::{anyhow, bail, Result};
@@ -116,6 +119,10 @@ impl Default for OtelSettings {
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub log_location: String,
+    /// `LogLevel`; `None` when absent or not a level (then DEBUG, ADR-26).
+    pub log_level: Option<log::LevelFilter>,
+    /// `LogConsole`: the log lines also on stdout (ADR-26).
+    pub log_console: bool,
     pub send_repeat: u32,
     pub use_https: bool,
     pub http_port: u16,
@@ -147,6 +154,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             log_location: "/var/log/".into(),
+            log_level: None,
+            log_console: true,
             send_repeat: 1,
             use_https: false,
             http_port: 80,
@@ -207,8 +216,19 @@ impl ConfigData {
 pub struct Config {
     path: PathBuf,
     file_lock: Mutex<()>,
+    /// What this process last read from or wrote to the file (ADR-27): a
+    /// different file was changed by someone else.
+    known: Mutex<u64>,
+    /// Someone else changed the file before one of our writes took it in.
+    changed_by_others: AtomicBool,
     pub settings: Settings,
     data: RwLock<ConfigData>,
+}
+
+fn fingerprint(text: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
 }
 
 // ── reading helpers (Python ReadValue) ──────────────────────────────────────
@@ -256,6 +276,15 @@ fn read_settings(ini: &Ini) -> (Settings, f64, f64) {
 
     if let Some(v) = ini.get(G, "LogLocation") {
         s.log_location = v.to_string();
+    }
+    if let Some(v) = ini.get(G, "LogLevel") {
+        s.log_level = crate::logging::parse_level(v);
+        if s.log_level.is_none() {
+            error!("Error in MyConfig:ReadValue: LogLevel: not DEBUG, INFO, WARNING or ERROR: '{v}'");
+        }
+    }
+    if let Some(v) = logged("LogConsole", read_bool(ini, G, "LogConsole")) {
+        s.log_console = v;
     }
     if let Some(v) = logged("Latitude", read_float(ini, G, "Latitude")) {
         latitude = v;
@@ -571,13 +600,41 @@ impl Config {
     /// Read and validate the config file (Python `LoadConfig`).
     pub fn load(path: impl Into<PathBuf>) -> Result<Config> {
         let path = path.into();
-        let ini = Ini::load(&path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
+        let text = fs::read_to_string(&path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
+        let ini = Ini::parse(&text);
         let (settings, latitude, longitude) = read_settings(&ini);
         let mut data = ConfigData { latitude, longitude, ..Default::default() };
         read_shutters(&ini, &mut data)?;
         read_schedule(&ini, &mut data)?;
         read_remotes_and_positions(&ini, &mut data)?;
-        Ok(Config { path, file_lock: Mutex::new(()), settings, data: RwLock::new(data) })
+        Ok(Config {
+            path,
+            file_lock: Mutex::new(()),
+            known: Mutex::new(fingerprint(&text)),
+            changed_by_others: AtomicBool::new(false),
+            settings,
+            data: RwLock::new(data),
+        })
+    }
+
+    /// The fingerprint of the file now, when someone else than this process
+    /// changed it since it was read or written here; `None` when not (or it
+    /// cannot be read). Under the lock of our writes, so they never count.
+    pub fn changed_on_disk(&self) -> Option<u64> {
+        let _guard = self.file_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let now = fingerprint(&fs::read_to_string(&self.path).ok()?);
+        let known = *self.known.lock().unwrap_or_else(|e| e.into_inner());
+        (now != known || self.changed_by_others.load(Ordering::Relaxed)).then_some(now)
+    }
+
+    /// Our write of `new` replaces `old`: an `old` that we did not know was
+    /// changed by someone else, though the write takes their change in.
+    fn wrote(&self, old: &str, new: &str) {
+        let mut known = self.known.lock().unwrap_or_else(|e| e.into_inner());
+        if fingerprint(old) != *known {
+            self.changed_by_others.store(true, Ordering::Relaxed);
+        }
+        *known = fingerprint(new);
     }
 
     pub fn path(&self) -> &Path {
@@ -607,8 +664,12 @@ impl Config {
     /// Write `key = value` into `section` of the file, atomically.
     pub fn write_value(&self, section: &str, key: &str, value: &str) -> bool {
         let _guard = self.file_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let result = fs::read_to_string(&self.path)
-            .and_then(|text| atomic_write(&self.path, &set_value_in_text(&text, section, key, value)));
+        let result = fs::read_to_string(&self.path).and_then(|text| {
+            let new_text = set_value_in_text(&text, section, key, value);
+            atomic_write(&self.path, &new_text)?;
+            self.wrote(&text, &new_text);
+            Ok(())
+        });
         match result {
             Ok(()) => true,
             Err(e) => {
@@ -622,7 +683,11 @@ impl Config {
     pub fn remove_value(&self, section: &str, key: &str) -> bool {
         let _guard = self.file_lock.lock().unwrap_or_else(|e| e.into_inner());
         let result = fs::read_to_string(&self.path).and_then(|text| match remove_value_in_text(&text, section, key) {
-            Some(new_text) => atomic_write(&self.path, &new_text),
+            Some(new_text) => {
+                atomic_write(&self.path, &new_text)?;
+                self.wrote(&text, &new_text);
+                Ok(())
+            }
             None => Ok(()),
         });
         match result {
@@ -659,7 +724,7 @@ impl Config {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) const SAMPLE: &str = "\
@@ -814,6 +879,44 @@ EnableDiscovery = true
         let path = dir.path().join("c.conf");
         fs::write(&path, "[Shutters]\n0x1 = A,True,10\n").unwrap();
         assert!(Config::load(&path).is_err());
+    }
+
+    #[test]
+    fn own_writes_are_no_change_on_disk() {
+        let (_dir, cfg) = sample_config();
+        assert_eq!(cfg.changed_on_disk(), None, "just loaded");
+        assert!(cfg.write_value("General", "Latitude", "52.0"));
+        let id = cfg.data().shutters.keys().next().unwrap().clone();
+        cfg.set_code(&id, 4242).unwrap();
+        assert!(cfg.remove_value("General", "Latitude"));
+        assert_eq!(cfg.changed_on_disk(), None, "the rolling code and other own writes never reload");
+    }
+
+    #[test]
+    fn a_change_by_someone_else_is_seen() {
+        let (_dir, cfg) = sample_config();
+        let text = fs::read_to_string(cfg.path()).unwrap();
+        fs::write(cfg.path(), text.replace("Latitude = ", "Latitude = 1")).unwrap();
+        let now = cfg.changed_on_disk().expect("an edit of the file is a change");
+        assert_eq!(cfg.changed_on_disk(), Some(now), "the same fingerprint while it stays the same");
+    }
+
+    #[test]
+    fn a_change_by_someone_else_that_our_write_took_in_is_still_seen() {
+        let (_dir, cfg) = sample_config();
+        let text = fs::read_to_string(cfg.path()).unwrap();
+        fs::write(cfg.path(), format!("{text}\n# edited\n")).unwrap();
+        assert!(cfg.write_value("General", "Latitude", "52.0"));
+        assert!(cfg.changed_on_disk().is_some());
+    }
+
+    #[test]
+    fn log_level_and_console_settings() {
+        let ini = Ini::parse("[General]\nLogLevel = warning\nLogConsole = False\n");
+        let (s, _, _) = read_settings(&ini);
+        assert_eq!((s.log_level, s.log_console), (Some(log::LevelFilter::Warn), false));
+        let (s, _, _) = read_settings(&Ini::parse("[General]\nLogLevel = loud\n"));
+        assert_eq!((s.log_level, s.log_console), (None, true), "a bad level and no LogConsole: the defaults");
     }
 
     #[test]

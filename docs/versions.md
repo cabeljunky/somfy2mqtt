@@ -20,11 +20,12 @@ Every Monday the `versions` workflow opens a pull request with the updates. Depe
 ## Release
 
 Merge to `main`. GitHub Actions builds the binaries and the image, tests them, then tags the commit and makes a GitHub release
-with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.0.tgz` (ADR-13, ADR-16). Then the workflow `publish`
-makes one multi-arch image of the release, for amd64, arm64 and arm/v7, from its tag, and tests every platform before it gets
-the tag `<version>`, some minutes after the release (ADR-21, ADR-23). It goes to ghcr.io of the repository, or to the
+with the binaries, `SHA256SUMS` and the Helm chart `somfy2mqtt-<version>.0.tgz` (ADR-13, ADR-16). The image is built
+once, by that build: one multi-arch image for amd64, arm64 and arm/v7, pushed by digest, every platform of it tested, then
+tagged `sha-<commit>`. The workflow `publish` promotes exactly that image to `<version>`, with its VEX, and builds nothing
+(ADR-21, ADR-23, ADR-25). It goes to ghcr.io of the repository, or to the
 `IMAGE_REPOSITORY` of `ENV_FILE` (ADR-24); the chart goes next to it, to `oci://CHART_REPOSITORY`, and runs that image. A
-GitHub release made by hand gets its image the same way. When a build or a test fails, there is no tag and no release.
+GitHub release made by hand gets the tested image of its commit the same way. When a build or a test fails, there is no tag and no release.
 
 The version is `yyyymm.index`, such as `202612.0`: the year and month (UTC), a dot, and an index that starts at 0 in every
 month (ADR-14).
