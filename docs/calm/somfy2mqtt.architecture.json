@@ -810,6 +810,34 @@
           }
         }
       }
+    },
+    {
+      "unique-id": "somfy2mqtt-watches-config",
+      "description": "Looks at the file every 5 seconds; a change by someone else that loads reloads the service, its own writes never do (ADR-27).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "somfy2mqtt"
+          },
+          "destination": {
+            "node": "config-file"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "orchestrator-reads-log",
+      "description": "Reads the log from the console (stdout); the same lines go to the log file, at LogLevel (ADR-26).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "orchestrator"
+          },
+          "destination": {
+            "node": "somfy2mqtt"
+          }
+        }
+      }
     }
   ],
   "controls": {
