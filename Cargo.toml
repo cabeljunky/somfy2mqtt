@@ -42,7 +42,7 @@ otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", 
 otel-tls = ["otel", "dep:reqwest", "reqwest/rustls"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gpiocdev = "0.7"
+gpiocdev = "0.8"
 spidev = "0.7"
 
 [dev-dependencies]
