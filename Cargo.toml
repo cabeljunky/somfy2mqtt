@@ -20,7 +20,7 @@ indexmap = { version = "2", features = ["serde"] }
 rand = "0.9"
 form_urlencoded = "1"
 socket2 = { version = "0.6", features = ["all"] }
-rumqttc = { version = "0.24", default-features = false }
+rumqttc = { version = "0.25", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "sync", "time"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
 tower-http = { version = "0.6", features = ["fs"] }
