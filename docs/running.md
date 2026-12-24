@@ -15,6 +15,8 @@
   settings in `.env`), the Helm chart `charts/somfy2mqtt` on Kubernetes (k3s on the Pi, [below](#kubernetes)). The image has
   only the binary: it drives the GPIO of every Pi itself, through `/dev/gpiochip*` (ADR-15).
 - `.dockerignore` is an allowlist: `operateShutters.conf` (credentials) never reaches a build context.
+- The log is on the console (`docker logs`, `kubectl logs`) and in `/opt/somfy/log`; `LogLevel` in the config or
+  `SOMFY_LOG_LEVEL` sets the level (ADR-26). A change of the config reloads the service within some seconds (ADR-27).
 - The config is seeded from `defaultConfig.conf` in `/opt/somfy/config`; logs go to `/opt/somfy/log`. An empty volume (Kubernetes)
   gets the copy in `SOMFY_CONFIG_SEED` (`/opt/somfy/operateShutters.seed.conf`) when it has no config yet.
 - From your own registry: `IMAGE_REPOSITORY` and `IMAGE_TAG` in `.env` make `compose.yaml` run that image

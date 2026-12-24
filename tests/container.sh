@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Test a built container image: its files and settings (container-structure-test), then start it without GPIO and check
-# the probes, the health check of the image and a graceful stop. Needs Docker; about a minute.
+# the probes, the health check of the image, the log on the console, a reload and a graceful stop. Needs Docker; about a
+# minute.
 #
 #   tests/container.sh [image]      default: somfy2mqtt:dev (task image:build)
 #
@@ -35,6 +36,14 @@ check "without a broker it is not ready" 1 "$(probe ready)"
 health=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
 case $health in healthy|starting) health=ok ;; esac
 check "Docker sees it as healthy or starting" ok "$health"
+# stdout only: the log lines, in the format of the log file (ADR-26)
+check "the log goes to the console" yes "$(grep -q ' : \[INFO\] (' < <(docker logs "$NAME" 2>/dev/null) && echo yes || echo no)"
+# SIGHUP reloads it (ADR-27): it starts again in the same container, still PID 1
+docker kill -s HUP "$NAME" >/dev/null
+for _ in $(seq 1 30); do [ "$(docker logs "$NAME" 2>/dev/null | grep -c 'Reloading: starting again')" -ge 1 ] && break; sleep 1; done
+for _ in $(seq 1 30); do [ "$(probe startup)" = 0 ] && break; sleep 1; done
+check "a reload starts it again in the same container" "true 0" "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$NAME")"
+check "after the reload it starts" 0 "$(probe startup)"
 docker stop -t 20 "$NAME" >/dev/null
 check "a graceful stop" 0 "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")"
 [ "$failed" = 0 ] || { docker logs "$NAME" >&2; exit 1; }

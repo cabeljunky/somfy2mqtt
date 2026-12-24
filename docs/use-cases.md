@@ -373,3 +373,32 @@ How: [Release](versions.md#sbom-provenance-and-vex); statements in `vex.json`. D
 
 Not tested here: BuildKit, Syft, cosign and Sigstore themselves; the tests use fakes. What the SBOM lists was checked by hand,
 with a build into an OCI archive (ADR-23).
+
+## UC-22: Read the log of the container, at the level you choose, and change the config without a restart
+
+The log is on the console, as is the standard for a container (`docker logs`, `kubectl logs`), and still in the log file.
+`LogLevel` in `[General]` (or `SOMFY_LOG_LEVEL`) makes it less: DEBUG, INFO, WARNING or ERROR. A change of
+`operateShutters.conf` reloads the running service within some seconds; its own writes of the rolling codes never do.
+
+How: `LogLevel = INFO`, `LogConsole = False` in [defaultConfig.conf](../defaultConfig.conf); edit the file, or `kill -HUP`.
+Design: ADR-26, ADR-27.
+
+- `src/logging.rs`: "fn log_lines_go_to_the_console_and_the_file"
+- `src/logging.rs`: "fn log_level_drops_what_is_below_it"
+- `src/logging.rs`: "fn log_levels_have_the_python_names"
+- `src/logging.rs`: "fn without_the_console_no_console_lines"
+- `src/config.rs`: "fn log_level_and_console_settings"
+- `src/config.rs`: "fn own_writes_are_no_change_on_disk"
+- `src/config.rs`: "fn a_change_by_someone_else_is_seen"
+- `src/config.rs`: "fn a_change_by_someone_else_that_our_write_took_in_is_still_seen"
+- `src/reload.rs`: "fn own_writes_never_reload"
+- `src/reload.rs`: "fn a_change_that_stays_and_loads_reloads"
+- `src/reload.rs`: "fn a_change_that_does_not_load_is_not_used"
+- `tests/container.sh`: "the log goes to the console"
+- `tests/container.sh`: "a reload starts it again in the same container"
+- `tests/container.sh`: "after the reload it starts"
+
+Not tested here: the reload by a change of the file in a running container (the image has no shell to edit it; the tests of
+`src/reload.rs` cover the watcher, the container test the reload by SIGHUP); a ConfigMap or Secret of Kubernetes, whose
+update can take a minute to reach the pod.
+

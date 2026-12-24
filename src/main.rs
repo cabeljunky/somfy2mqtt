@@ -20,6 +20,7 @@ use somfy2mqtt::health::{Health, Probe};
 use somfy2mqtt::logging::{self, console};
 use somfy2mqtt::mqtt::Mqtt;
 use somfy2mqtt::receiver::{Receiver, UnknownRemotes};
+use somfy2mqtt::reload;
 use somfy2mqtt::rf::create_transmitter;
 use somfy2mqtt::scheduler::{Schedule, Scheduler, WEEKDAYS};
 use somfy2mqtt::shutdown::Shutdown;
@@ -233,25 +234,30 @@ fn find_html_dir(flag: Option<PathBuf>) -> PathBuf {
     PathBuf::from("html")
 }
 
-/// Waits for SIGINT / SIGTERM, then triggers the shutdown.
+/// Waits for SIGINT / SIGTERM, then triggers the shutdown; SIGHUP is a reload
+/// (ADR-27).
 fn install_signal_handlers(
     runtime: &tokio::runtime::Runtime,
     shutdown: Arc<Shutdown>,
-) -> tokio::sync::watch::Receiver<bool> {
-    let (tx, rx) = tokio::sync::watch::channel(false);
+    tx: tokio::sync::watch::Sender<bool>,
+) {
     runtime.spawn(async move {
         let ctrl_c = tokio::signal::ctrl_c();
         #[cfg(unix)]
         {
             use tokio::signal::unix::{signal, SignalKind};
-            match signal(SignalKind::terminate()) {
-                Ok(mut term) => {
+            match (signal(SignalKind::terminate()), signal(SignalKind::hangup())) {
+                (Ok(mut term), Ok(mut hup)) => {
                     tokio::select! {
                         _ = ctrl_c => {},
                         _ = term.recv() => {},
+                        _ = hup.recv() => {
+                            info!("SIGHUP: reloading");
+                            reload::request();
+                        },
                     }
                 }
-                Err(_) => {
+                _ => {
                     let _ = ctrl_c.await;
                 }
             }
@@ -264,7 +270,43 @@ fn install_signal_handlers(
         shutdown.trigger();
         let _ = tx.send(true);
     });
-    rx
+}
+
+/// Looks at the config file; a change by someone else that loads stops the
+/// app for a reload (ADR-27).
+fn watch_config(
+    config: Arc<Config>,
+    shutdown: Arc<Shutdown>,
+    tx: tokio::sync::watch::Sender<bool>,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new().name("ConfigWatch".into()).spawn(move || {
+        let mut watcher = reload::Watcher::default();
+        while !shutdown.wait(reload::INTERVAL) {
+            if watcher.look(&config) == reload::Look::Reload {
+                reload::request();
+                shutdown.trigger();
+                let _ = tx.send(true);
+                return;
+            }
+        }
+    })
+}
+
+/// Start again in this process with the same arguments: the new config, and
+/// in a container still PID 1. The lock file and the sockets close on exec.
+#[cfg(unix)]
+fn restart() -> Result<ExitCode> {
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe()?;
+    info!("Reloading: starting again with the new config");
+    log::logger().flush();
+    let e = std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec();
+    Err(anyhow!("cannot start again for the reload: {e}"))
+}
+
+#[cfg(not(unix))]
+fn restart() -> Result<ExitCode> {
+    Err(anyhow!("a reload needs a restart: start somfy2mqtt again"))
 }
 
 /// Ask a running instance for a probe endpoint on 127.0.0.1:HTTPPort.
@@ -307,6 +349,7 @@ struct App {
     shutdown: Arc<Shutdown>,
     runtime: tokio::runtime::Runtime,
     signals: tokio::sync::watch::Receiver<bool>,
+    stop: tokio::sync::watch::Sender<bool>,
     health: Arc<Health>,
     telemetry: Option<Telemetry>,
     threads: Vec<(&'static str, JoinHandle<()>)>,
@@ -359,6 +402,12 @@ impl App {
             self.health.clone(),
         );
         self.spawn("Scheduler", scheduler.start())
+    }
+
+    /// A long-running service reloads when its config file changes.
+    fn watch_config(&mut self) -> Result<()> {
+        let handle = watch_config(self.config.clone(), self.shutdown.clone(), self.stop.clone());
+        self.spawn("ConfigWatch", handle)
     }
 
     fn wait_for_signal(&mut self) {
@@ -429,6 +478,7 @@ impl App {
             self.schedule.add_repeat_event_by_sunset(vec![id], "down", dusk, &WEEKDAYS);
             self.start_scheduler()?;
             self.start_services()?;
+            self.watch_config()?;
             self.wait_for_signal();
         } else if named && !a.press.is_empty() {
             let buttons = a.press.iter().fold(0u8, |acc, b| {
@@ -445,6 +495,7 @@ impl App {
             self.schedule.load_schedule_from_config()?;
             self.start_scheduler()?;
             let unknown = self.start_services()?;
+            self.watch_config()?;
             self.run_web_server(unknown)?;
         } else {
             print!("{USAGE}");
@@ -455,6 +506,7 @@ impl App {
         let one_shot = !(self.args.auto || self.args.duskdawn.is_some());
         if one_shot && keeps_running(&self.args) {
             self.start_services()?;
+            self.watch_config()?;
             self.wait_for_signal();
         }
         Ok(())
@@ -529,6 +581,7 @@ fn run() -> Result<ExitCode> {
             return Ok(ExitCode::FAILURE);
         }
     };
+    logging::configure(config.settings.log_level, config.settings.log_console);
     // The rolling codes are written to it before every frame: stop now, not at
     // the first command (ADR-20: the image runs as nonroot).
     if let Err(e) = check_writable(&config_file) {
@@ -589,7 +642,8 @@ fn run() -> Result<ExitCode> {
 
     let runtime =
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("WebServer").enable_all().build()?;
-    let signals = install_signal_handlers(&runtime, shutdown.clone());
+    let (stop, signals) = tokio::sync::watch::channel(false);
+    install_signal_handlers(&runtime, shutdown.clone(), stop.clone());
 
     let mut app = App {
         args,
@@ -601,6 +655,7 @@ fn run() -> Result<ExitCode> {
         shutdown,
         runtime,
         signals,
+        stop,
         health,
         telemetry,
         threads: Vec::new(),
@@ -608,6 +663,11 @@ fn run() -> Result<ExitCode> {
     let result = app.process_command();
     app.close();
     result?;
+    if reload::requested() {
+        // after close: the moves have settled and every rolling code is saved
+        drop(_lock);
+        return restart();
+    }
     Ok(ExitCode::SUCCESS)
 }
 
